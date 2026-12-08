@@ -27,7 +27,7 @@ jobs:
         run: |
           mkdir -p _site
           cp -r site/* _site/
-          cp docs/assets/demo.png _site/demo.png
+          cp docs/assets/demo.{gif,png} _site/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
