@@ -126,7 +126,7 @@ Monorepo: `core/` (Persian text, Jalali, crypto, storage, search, providers),
 
 - Each user's data is isolated by `user_id` in every query and encrypted with that user's key.
 - Message content is never logged; bot tokens are redacted from all log records.
-- `/export` returns everything as JSON; `/delete_all` deletes the user and their key.
+- `/export` returns the archive as JSON; `/delete_all` removes the user and wrapped key from the live database, not previous backups or messenger history.
 - Group chats are ignored. What leaves the server is your choice: the LLM and STT
   endpoints you configure receive the text/audio they process.
 

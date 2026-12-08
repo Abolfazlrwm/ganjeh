@@ -24,6 +24,9 @@ You will get an answer within 7 days. Supported version: the latest release.
 **Not protected against / known limits**
 - A compromised server with the master key can read everything (the worker must
   decrypt to process). This is encryption at rest, not end-to-end encryption.
+- `/delete_all` acts on the live database. It cannot erase prior database snapshots,
+  a user's downloaded exports, jobs already queued in Redis, or messenger history.
+  Document backup expiry and restoration procedures before accepting real archives.
 - Embedding vectors are plaintext and leak some semantics; use
   `GANJEH_EMBEDDING_PROVIDER=none` if that matters to you.
 - Blind-index frequency analysis, timestamps and item counts are visible to a DB reader.

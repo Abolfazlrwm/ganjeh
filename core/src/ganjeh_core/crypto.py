@@ -2,8 +2,8 @@
 
 * Every user gets a random 256-bit data key (DEK). The DEK is stored only
   wrapped (AES-256-GCM) by the deployment's master key, so a database dump
-  alone reveals no content. Deleting the user row destroys the DEK and with
-  it every ciphertext that may linger in backups (crypto-shredding).
+  alone cannot decrypt the content fields. Deleting the user row removes the
+  live wrapped key; earlier backups can retain a restorable copy.
 * Content fields are AES-256-GCM encrypted with the DEK. The associated data
   binds each ciphertext to its user and field name, so ciphertexts cannot be
   swapped between users or columns without failing authentication.

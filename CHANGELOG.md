@@ -26,7 +26,7 @@ First public release: the MVP of a Persian-first second brain for Telegram and B
 - Jalali reminders in natural Persian («۲۵ آذر ساعت ۱۰ یادم بنداز …»).
 - Import of Telegram Desktop *Saved Messages* JSON exports, with background link enrichment.
 - Privacy: per-user AES-256-GCM envelope encryption, encrypted queue payloads, no content
-  logging, token redaction, `/export`, `/delete_all` with crypto-shredding.
+  logging, token redaction, `/export`, and `/delete_all` for the live database.
 - Demo quotas: rategate-style token bucket and Tehran-midnight daily limits.
 - One-command self-hosting with Docker Compose (polling, webhook + Caddy, Ollama profiles).
 - Persian retrieval benchmark (336 queries) with Recall@k/MRR, bootstrap CIs and a CI quality gate.

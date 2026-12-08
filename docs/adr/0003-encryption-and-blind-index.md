@@ -19,8 +19,10 @@ search (`tsvector`) needs plaintext words — and has no Persian configuration a
   (integration test).
 - Transactions are encrypted too; `/spent` decrypts one month and sums in Python.
 - Queue payloads in Redis are encrypted with a key derived from the master key.
-- `/delete_all` deletes the user row; cascades remove everything and the wrapped key
-  is gone, so ciphertexts that survive in old backups are unreadable (crypto-shredding).
+- `/delete_all` removes the user's row, wrapped key and dependent rows from the live
+  PostgreSQL database. A snapshot made before deletion can still contain the wrapped
+  key and can be decrypted with the deployment master key. Operators must define a
+  backup retention period and avoid reintroducing deleted data when restoring.
 
 ## What this does not protect against
 - An attacker with the database **and** the master key (e.g. full server compromise).
