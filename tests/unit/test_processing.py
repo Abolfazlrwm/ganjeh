@@ -190,6 +190,11 @@ def test_topic_tags_need_evidence() -> None:
     assert "سلامت" in topic_tags("نوبت دندانپزشک فردا ساعت ۵")
 
 
+def test_topic_tags_recognize_persian_pet_notes() -> None:
+    assert "حیوان_خانگی" in topic_tags("نوبت دامپزشکی برای توله‌سگ")
+    assert "حیوان_خانگی" not in topic_tags("جلسه پروژه برای فردا")
+
+
 def test_domain_tag() -> None:
     assert domain_tag("https://m.youtube.com/watch") == "youtube"
     assert domain_tag(None) is None
