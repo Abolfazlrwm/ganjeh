@@ -65,8 +65,9 @@ For webhooks behind automatic HTTPS, set `COMPOSE_PROFILES=webhook`, `GANJEH_DOM
 | «۲۵ آذر ساعت ۱۰ یادم بنداز قسط وام» | schedules a reminder (Tehran time) |
 | `result.json` from Telegram Desktop | imports your whole *Saved Messages* history in one go |
 
-Commands: `/search` (or start a message with `؟`), `/ask`, `/recent`, `/tag`, `/spent`,
-`/reminders`, `/cancel`, `/delete`, `/import`, `/export`, `/delete_all`.
+Commands include `/search` (or start a message with `؟`), `/ask`, `/recent`,
+`/tag`, `/tags` (list tag counts), `/spent`, `/reminders`, `/cancel`, `/delete`,
+`/import`, `/export`, and `/delete_all`.
 
 ## Search quality
 

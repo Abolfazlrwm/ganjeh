@@ -264,6 +264,17 @@ async def cmd_tag(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> 
     return "\n\n".join(replies.item_line(i, item) for i, item in enumerate(items, start=1))
 
 
+async def cmd_tags(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
+    async with w.sessions() as session:
+        counts = await w.store.count_by_tag(session, user)
+    if not counts:
+        return "هنوز هیچ برچسبی نداری. برای افزودن برچسب از /tag استفاده کن."
+    rows = sorted(counts.items(), key=lambda entry: (-entry[1], entry[0]))
+    lines = ["🏷️ برچسب‌های گنجه‌ی تو"]
+    lines.extend(f"#{tag} — {num(count)} مورد" for tag, count in rows)
+    return "\n".join(lines)
+
+
 def _month_from_args(args: str) -> tuple[int, int] | None:
     today = today_jalali()
     text = to_ascii_digits(args.strip())
@@ -384,6 +395,7 @@ COMMANDS: dict[str, Handler] = {
     "ask": cmd_ask,
     "recent": cmd_recent,
     "tag": cmd_tag,
+    "tags": cmd_tags,
     "spent": cmd_spent,
     "reminders": cmd_reminders,
     "cancel": cmd_cancel,

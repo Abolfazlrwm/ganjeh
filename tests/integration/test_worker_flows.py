@@ -249,6 +249,21 @@ async def test_tags(worker: WorkerContext) -> None:
     assert "پیدا نشد" in await say(worker, msg("/tag 99 x"))
 
 
+async def test_list_tag_counts_is_limited_to_the_current_archive(worker: WorkerContext) -> None:
+    assert "هنوز هیچ برچسبی نداری" in await say(worker, msg("/tags"))
+    await say(worker, msg("مسیر پارک #دوچرخه #آخرهفته"))
+    await say(worker, msg("زنگ یدکی #دوچرخه"))
+    await say(worker, msg("قفل آبی #دوچرخه #امانت", user=101))
+
+    listing = await say(worker, msg("/tags"))
+    assert "#دوچرخه — ۲ مورد" in listing
+    assert "#آخرهفته — ۱ مورد" in listing
+    assert "#امانت" not in listing
+    other = await say(worker, msg("/tags", user=101))
+    assert "#امانت — ۱ مورد" in other
+    assert "#دوچرخه — ۱ مورد" in other
+
+
 async def test_import_telegram_export_and_enrichment(
     worker: WorkerContext, monkeypatch: pytest.MonkeyPatch
 ) -> None:

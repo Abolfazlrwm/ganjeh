@@ -8,6 +8,7 @@ encrypted on the way in and decrypted on the way out.
 from __future__ import annotations
 
 import json
+from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
 from typing import Any
@@ -258,6 +259,17 @@ class Store:
         if view is None:
             return []
         return await self.set_tags(session, ctx, item_id, [*view.tags, *tags])
+
+    async def count_by_tag(self, session: AsyncSession, ctx: UserContext) -> dict[str, int]:
+        encrypted_tags = await session.scalars(
+            select(Item.tags_ct).where(Item.user_id == ctx.id, Item.tags_ct.is_not(None))
+        )
+        counts: Counter[str] = Counter()
+        for ciphertext in encrypted_tags:
+            tags_json = ctx.cipher.decrypt_optional(ciphertext, "item.tags")
+            if tags_json:
+                counts.update(set(json.loads(tags_json)))
+        return dict(counts)
 
     async def items_with_tag(
         self, session: AsyncSession, ctx: UserContext, tag: str, limit: int = 20
