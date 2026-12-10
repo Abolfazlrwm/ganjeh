@@ -334,3 +334,53 @@
 {"id": "q-112-keyword", "prompt": "برنامه ماه رمضان سحری افطار", "expected": "item-112", "metadata": {"variant": "keyword", "kind": "text"}}
 {"id": "q-112-paraphrase", "prompt": "زمان‌بندی روزه‌داری", "expected": "item-112", "metadata": {"variant": "paraphrase", "kind": "text"}}
 {"id": "q-112-spelling", "prompt": "برنامه ماه رمضان سحري افطار", "expected": "item-112", "metadata": {"variant": "spelling", "kind": "text"}}
+{"id": "q-113-colloquial", "prompt": "کلاس سفال چه ساعتیه باید چی ببرم", "expected": "item-113", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-113-finglish", "prompt": "kelas sofalgari boloot chaharshanbe", "expected": "item-113", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-114-colloquial", "prompt": "بسته شالمو پستچی کجا گذاشته", "expected": "item-114", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-114-typo", "prompt": "تحویل بسته شال سندوق زرد", "expected": "item-114", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-115-colloquial", "prompt": "اون خمیر نون کنجدی باید شب بمونه؟", "expected": "item-115", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-115-finglish", "prompt": "khamir noon sangak yek shab", "expected": "item-115", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-116-typo", "prompt": "تعمیر استین بارونی خاکستری", "expected": "item-116", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-116-finglish", "prompt": "astin barooni dokme dast chap", "expected": "item-116", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-117-colloquial", "prompt": "یدک قفل دوچرخه نارنجی رو کجا قایم کردم", "expected": "item-117", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-117-finglish", "prompt": "kelid yadak docharkhe narangi", "expected": "item-117", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-118-typo", "prompt": "چیزای لازمه کلاس شنا حولع", "expected": "item-118", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-118-finglish", "prompt": "kart estakhr kolah abi", "expected": "item-118", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-119-colloquial", "prompt": "عرض پرده اتاق کار چند بود پایه سقفی؟", "expected": "item-119", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-119-typo", "prompt": "اندازه پردح اتاق کار ۱۸۰", "expected": "item-119", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-120-colloquial", "prompt": "تا سه‌شنبه می‌تونم اون کفش قهوه‌ای رو پس بدم؟", "expected": "item-120", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-120-finglish", "prompt": "resid kafsh ghahvei se shanbe", "expected": "item-120", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-121-typo", "prompt": "لیست وسایل پیک نیک زیرانداذ", "expected": "item-121", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-121-finglish", "prompt": "vasayel piknik flask koochik", "expected": "item-121", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-122-colloquial", "prompt": "برای بذر ریحون بالای پنجره کی آب بدم", "expected": "item-122", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-122-typo", "prompt": "کاشتن دانع ریحان پنجره", "expected": "item-122", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-123-colloquial", "prompt": "ساعت بند چرمی رو کی از ساعت‌سازی بگیرم", "expected": "item-123", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-123-finglish", "prompt": "batri saat band charmi panjshanbe", "expected": "item-123", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-124-typo", "prompt": "تمیرن خوشنویسی صفحه پنج کشیده", "expected": "item-124", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-124-finglish", "prompt": "tamrin khoshnevisi keshideha", "expected": "item-124", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-125-colloquial", "prompt": "چمدون سبز رو باید به کدوم طبقه پس بدم؟", "expected": "item-125", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-125-finglish", "prompt": "chamedoon sabz amanati tabaghe dovom", "expected": "item-125", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-126-colloquial", "prompt": "عکسای ایستگاه رو برای نقد چه سایزی چاپ کنم", "expected": "item-126", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-126-typo", "prompt": "چاپ عکس اسیتگاه قطار A4", "expected": "item-126", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-127-typo", "prompt": "شماره سوزن خیاطی برای جین سرمع‌ای", "expected": "item-127", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-127-finglish", "prompt": "soozan jin 90 nakh sormei", "expected": "item-127", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-128-colloquial", "prompt": "طرح جا کارتی چرمی تو کدوم پوشه بود", "expected": "item-128", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-128-finglish", "prompt": "olgoo jakarti charmi cardholder", "expected": "item-128", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-129-colloquial", "prompt": "کاغذای بازیافتی رو جمعه چند ببرم دم در", "expected": "item-129", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-129-typo", "prompt": "زمان جمع‌آوری بازایفت کاغذ جمعه", "expected": "item-129", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-130-colloquial", "prompt": "اون دو تا رنگ نمونه برای راهرو چی بودن", "expected": "item-130", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-130-finglish", "prompt": "range divar rahro badami ya sefid", "expected": "item-130", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-131-typo", "prompt": "نوع لامپ چراغ متالعه سبز E14", "expected": "item-131", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-131-finglish", "prompt": "lamp cheragh motalee sabz E14", "expected": "item-131", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-132-colloquial", "prompt": "آخرین فرصت تحویل کارم به نمایشگاه محله کیه", "expected": "item-132", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-132-typo", "prompt": "مهلت تحویل تابلوی دوخت نمایشگاح", "expected": "item-132", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-133-colloquial", "prompt": "دوچرخه‌سواری گروهی از کدوم در پارک راه می‌افته", "expected": "item-133", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-133-finglish", "prompt": "docharkhe savari park sarv voroodi sharghi", "expected": "item-133", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-134-typo", "prompt": "مواد مربای پوست پرتغال ابلیمو", "expected": "item-134", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-134-finglish", "prompt": "moraba pooste porteghal ab limoo", "expected": "item-134", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-135-colloquial", "prompt": "برای فیلم تو حیاط صندلی و چراغ داریم؟", "expected": "item-135", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-135-finglish", "prompt": "sandali tasho abi shab film hayat", "expected": "item-135", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-136-colloquial", "prompt": "برای تمرین کر کدوم نتو باید چاپ کنم", "expected": "item-136", "metadata": {"variant": "colloquial", "kind": "text"}}
+{"id": "q-136-typo", "prompt": "کنسرت تمیرنی گروه کر قطعه دوم", "expected": "item-136", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-137-typo", "prompt": "پاکت بذر گل همیشع بهار شماره هفت", "expected": "item-137", "metadata": {"variant": "typo", "kind": "text"}}
+{"id": "q-137-finglish", "prompt": "bazr gol hamishe bahar paket 7", "expected": "item-137", "metadata": {"variant": "finglish", "kind": "text"}}

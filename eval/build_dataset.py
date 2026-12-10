@@ -1,7 +1,8 @@
 """Authored source of the Ganjeh Persian retrieval benchmark (ganjeh-fa-retrieval v1).
 
-Each item line: id|kind|text|keyword-style query|paraphrase query. Distractors are
-realistic notes with no queries; they make the archive noisier, like a real one.
+The original items pair a keyword query with a paraphrase and a generated
+spelling variant. Extra items pair two hand-authored queries with explicit
+style labels. Distractors are realistic notes with no queries.
 Run ``python eval/build_dataset.py`` to regenerate the frozen JSONL files.
 """
 
@@ -127,6 +128,33 @@ ITEMS = r"""1|text|رمز وای‌فای کافه لمیز خیابان چها�
 112|text|برنامه‌ی ماه رمضان: سحری ساعت ۴:۳۰، افطار ساعت ۱۷:۵۰، جزء خوانی روزانه|برنامه ماه رمضان سحری افطار|زمان‌بندی روزه‌داری
 """
 
+EVERYDAY_ITEMS = r"""113|text|کلاس سفالگری چهارشنبه‌ها ساعت شش در کارگاه بلوط؛ پیش‌بند و اسفنج کوچک ببرم|colloquial|کلاس سفال چه ساعتیه باید چی ببرم|finglish|kelas sofalgari boloot chaharshanbe
+114|text|پست بسته‌ی شال را به صندوق پارچه‌ای زرد کنار در تحویل داده، نه به نگهبانی|colloquial|بسته شالمو پستچی کجا گذاشته|typo|تحویل بسته شال سندوق زرد
+115|text|خمیر نان سنگک خانگی را یک شب در یخچال بگذارم؛ صبح زیرش کنجد بپاشم|colloquial|اون خمیر نون کنجدی باید شب بمونه؟|finglish|khamir noon sangak yek shab
+116|text|لبه‌ی آستین بارانی خاکستری را کوتاه کنند و فقط دکمه‌ی مچی سمت چپ را عوض کنند|typo|تعمیر استین بارونی خاکستری|finglish|astin barooni dokme dast chap
+117|text|کلید یدکی دوچرخه‌ی نارنجی داخل قوطی چای سبز روی قفسه‌ی بالایی است|colloquial|یدک قفل دوچرخه نارنجی رو کجا قایم کردم|finglish|kelid yadak docharkhe narangi
+118|text|برای کلاس شنا کارت استخر، کلاه آبی و یک حوله‌ی اضافه توی ساک بگذارم|typo|چیزای لازمه کلاس شنا حولع|finglish|kart estakhr kolah abi
+119|text|پرده‌ی اتاق کار: پهنا ۱۸۰، ارتفاع ۱۴۵ سانتی‌متر؛ پایه سقفی لازم است|colloquial|عرض پرده اتاق کار چند بود پایه سقفی؟|typo|اندازه پردح اتاق کار ۱۸۰
+120|text|کفش پیاده‌روی قهوه‌ای رسیدش توی پاکت سفید است؛ برای تعویض تا سه‌شنبه وقت دارم|colloquial|تا سه‌شنبه می‌تونم اون کفش قهوه‌ای رو پس بدم؟|finglish|resid kafsh ghahvei se shanbe
+121|text|فهرست وسایل پیک‌نیک: زیرانداز راه‌راه، فلاسک کوچک، چاقوی میوه و کیسه زباله|typo|لیست وسایل پیک نیک زیرانداذ|finglish|vasayel piknik flask koochik
+122|text|دانه‌های ریحان را در جعبه‌ی کنار پنجره بکارم؛ فقط صبح‌ها کمی آب بدهم|colloquial|برای بذر ریحون بالای پنجره کی آب بدم|typo|کاشتن دانع ریحان پنجره
+123|text|ساعت مچی بند چرمی را برای تعویض باتری به تعمیرگاه ساعت میزان بردم؛ پنجشنبه آماده است|colloquial|ساعت بند چرمی رو کی از ساعت‌سازی بگیرم|finglish|batri saat band charmi panjshanbe
+124|text|پوشه‌ی تمرین خوشنویسی: صفحه‌ی ۴ خط نستعلیق، صفحه‌ی ۵ تمرین کشیده‌ها، دو صفحه تا شنبه|typo|تمیرن خوشنویسی صفحه پنج کشیده|finglish|tamrin khoshnevisi keshideha
+125|text|چمدان سبز امانتی را یکشنبه به همسایه‌ی طبقه‌ی دوم پس بدهم؛ بندش داخل جیب جلوست|colloquial|چمدون سبز رو باید به کدوم طبقه پس بدم؟|finglish|chamedoon sabz amanati tabaghe dovom
+126|text|برای جلسه‌ی نقد عکس سه قاب سیاه‌وسفید از ایستگاه قطار را چاپ کنم؛ اندازه‌ی کاغذ A4|colloquial|عکسای ایستگاه رو برای نقد چه سایزی چاپ کنم|typo|چاپ عکس اسیتگاه قطار A4
+127|text|شماره‌ی سوزن مناسب دوخت جین ۹۰ است؛ نخ سرمه‌ای را با دوک کوچک بگیرم|typo|شماره سوزن خیاطی برای جین سرمع‌ای|finglish|soozan jin 90 nakh sormei
+128|text|فایل الگوی جاکارتی چرمی به اسم cardholder-v2.pdf داخل پوشه‌ی کاردستی ذخیره است|colloquial|طرح جا کارتی چرمی تو کدوم پوشه بود|finglish|olgoo jakarti charmi cardholder
+129|text|سطل بازیافت کاغذ را جمعه ساعت هشت صبح دم در بگذارم؛ شیشه‌ها هفته‌ی بعد|colloquial|کاغذای بازیافتی رو جمعه چند ببرم دم در|typo|زمان جمع‌آوری بازایفت کاغذ جمعه
+130|text|برای رنگ دیوار راهرو نمونه‌ی بادامی روشن و سفید گرم روی تکه‌های مقوا تست کنم|colloquial|اون دو تا رنگ نمونه برای راهرو چی بودن|finglish|range divar rahro badami ya sefid
+131|text|برای تعمیر چراغ مطالعه‌ی سبز، لامپ پایه E14 با نور گرم بخرم|typo|نوع لامپ چراغ متالعه سبز E14|finglish|lamp cheragh motalee sabz E14
+132|text|تابلوی دوخته‌شده را برای نمایشگاه محله تا دوازده اسفند به میز ثبت آثار تحویل بدهم|colloquial|آخرین فرصت تحویل کارم به نمایشگاه محله کیه|typo|مهلت تحویل تابلوی دوخت نمایشگاح
+133|text|دوچرخه‌سواری گروهی یکشنبه از ورودی شرقی پارک سرو شروع می‌شود؛ ساعت هفت صبح جمع شویم|colloquial|دوچرخه‌سواری گروهی از کدوم در پارک راه می‌افته|finglish|docharkhe savari park sarv voroodi sharghi
+134|text|مواد لازم برای مربای پوست پرتقال: پوست یک کیلو پرتقال، شکر و کمی آبلیمو|typo|مواد مربای پوست پرتغال ابلیمو|finglish|moraba pooste porteghal ab limoo
+135|text|صندلی تاشوی آبی برای شب فیلم در حیاط آماده است؛ چراغ شارژی را هم کامل شارژ کنم|colloquial|برای فیلم تو حیاط صندلی و چراغ داریم؟|finglish|sandali tasho abi shab film hayat
+136|text|کنسرت تمرینی گروه کر شنبه در سالن کوچک برگزار می‌شود؛ نت‌های قطعه‌ی دوم را پرینت بگیرم|colloquial|برای تمرین کر کدوم نتو باید چاپ کنم|typo|کنسرت تمیرنی گروه کر قطعه دوم
+137|text|بذر گل همیشه‌بهار را از کتابخانه‌ی بذر در پاکت شماره‌ی ۷ گرفتم؛ برای باغچه‌ی جلویی است|typo|پاکت بذر گل همیشع بهار شماره هفت|finglish|bazr gol hamishe bahar paket 7
+"""
+
 DISTRACTORS = r"""فردا هوا ابری است، چتر یادم نره
 شماره‌ی پیگیری پست: ۱۲۳۴۵۶۷۸۹۰۱۲۳۴
 عکس‌های سفر شمال را در گوگل‌درایو بریزم
@@ -177,15 +205,11 @@ def spelling_variant(query: str) -> str:
 def build() -> tuple[list[dict[str, object]], list[dict[str, object]]]:
     corpus: list[dict[str, object]] = []
     queries: list[dict[str, object]] = []
-    for line in ITEMS.strip().splitlines():
-        item_id, kind, text, keyword, paraphrase = line.split("|")
+
+    def add_item(item_id: str, kind: str, text: str, variants: tuple[tuple[str, str], ...]) -> None:
         doc_id = f"item-{int(item_id):03d}"
         corpus.append({"id": doc_id, "kind": kind, "text": text.replace("\\n", "\n")})
-        for variant, query in (
-            ("keyword", keyword),
-            ("paraphrase", paraphrase),
-            ("spelling", spelling_variant(keyword)),
-        ):
+        for variant, query in variants:
             queries.append(
                 {
                     "id": f"q-{int(item_id):03d}-{variant}",
@@ -194,6 +218,22 @@ def build() -> tuple[list[dict[str, object]], list[dict[str, object]]]:
                     "metadata": {"variant": variant, "kind": kind},
                 }
             )
+
+    for line in ITEMS.strip().splitlines():
+        item_id, kind, text, keyword, paraphrase = line.split("|")
+        add_item(
+            item_id,
+            kind,
+            text,
+            (
+                ("keyword", keyword),
+                ("paraphrase", paraphrase),
+                ("spelling", spelling_variant(keyword)),
+            ),
+        )
+    for line in EVERYDAY_ITEMS.strip().splitlines():
+        item_id, kind, text, first_style, first_query, second_style, second_query = line.split("|")
+        add_item(item_id, kind, text, ((first_style, first_query), (second_style, second_query)))
     for index, line in enumerate(DISTRACTORS.strip().splitlines(), start=1):
         corpus.append({"id": f"noise-{index:03d}", "kind": "text", "text": line})
     return corpus, queries
