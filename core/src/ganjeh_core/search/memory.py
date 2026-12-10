@@ -12,6 +12,7 @@ from dataclasses import dataclass, field
 
 from ganjeh_core.providers.embeddings import EmbeddingProvider
 from ganjeh_core.search.chunking import chunk_text
+from ganjeh_core.search.finglish import keyword_query_terms
 from ganjeh_core.search.scoring import (
     ChunkHit,
     SearchHit,
@@ -20,7 +21,7 @@ from ganjeh_core.search.scoring import (
     rrf_fuse,
     within_margin,
 )
-from ganjeh_core.text import query_terms, term_frequencies
+from ganjeh_core.text import term_frequencies
 
 
 @dataclass
@@ -57,7 +58,7 @@ class MemoryIndex:
         n = len(self.chunks)
         avg = sum(c.length for c in self.chunks) / n
         scores: dict[int, float] = defaultdict(float)
-        for term in query_terms(query):
+        for term in keyword_query_terms(query):
             postings = self._postings.get(term, [])
             if not postings:
                 continue

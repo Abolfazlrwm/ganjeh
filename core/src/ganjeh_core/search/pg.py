@@ -23,9 +23,10 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ganjeh_core.db.models import Chunk, ChunkTerm, Item, ItemTag
 from ganjeh_core.providers.embeddings import EmbeddingProvider
 from ganjeh_core.search.chunking import chunk_text
+from ganjeh_core.search.finglish import keyword_query_terms
 from ganjeh_core.search.scoring import K1, B, ChunkHit, SearchHit, rrf_fuse, within_margin
 from ganjeh_core.store import UserContext, normalize_tag
-from ganjeh_core.text import query_terms, term_frequencies
+from ganjeh_core.text import term_frequencies
 
 _BM25_SQL = text(
     """
@@ -121,7 +122,7 @@ class PgSearch:
         limit: int = 50,
         tag: str | None = None,
     ) -> list[ChunkHit]:
-        terms = [ctx.cipher.term_hash(t) for t in query_terms(query)]
+        terms = [ctx.cipher.term_hash(t) for t in keyword_query_terms(query)]
         if not terms:
             return []
         rows = await session.execute(

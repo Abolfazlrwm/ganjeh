@@ -19,6 +19,12 @@ The authored source is `build_dataset.py`. All content is synthetic; no real
 personal data. Written by the maintainer, so it reflects one person's phrasing —
 contributions of real-style queries are welcome.
 
+An optional `finglish` query variant in `data/finglish.jsonl` includes
+24 hand-written Latin-script queries for existing synthetic documents. Run
+`python eval/run_eval.py --finglish --embedder none --embedder hash` to report
+Finglish Recall@5 and MRR@10 alongside the original query variants. The default
+benchmark stays comparable to earlier runs.
+
 ## Results (all 336 queries, equal-weight fusion)
 
 Recall@k = expected item in the top k; MRR@10 = mean reciprocal rank. 95% bootstrap
