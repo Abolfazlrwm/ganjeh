@@ -6,6 +6,7 @@ Supported time expressions (any digits: Persian, Arabic or ASCII):
 * day + month name, optional year: ``۵ آذر``, ``۱۲ فروردین ۱۴۰۶``
 * ``امروز``, ``امشب``, ``فردا``, ``پس‌فردا``
 * weekdays: ``شنبه`` … ``جمعه`` (next occurrence)
+* recurrence: ``هر شنبه`` or ``هر ماه ۵ام`` in the Jalali calendar
 * relative: ``۲ ساعت دیگه``, ``نیم ساعت بعد``, ``سه روز دیگر``, ``یک هفته دیگه``
 * time of day: ``ساعت ۱۰``, ``ساعت ۸:۳۰ شب``, ``۱۷:۴۵``
 
@@ -85,6 +86,8 @@ _DAY_MONTH: Final = re.compile(
 )
 _DAY_WORD: Final = re.compile(_B + r"(پس فردا|پسفردا|فردا|امروز|امشب)" + _E)
 _WEEKDAY: Final = re.compile(_B + r"(" + _WEEKDAY_RE + r")" + _E)
+_WEEKLY: Final = re.compile(_B + r"هر\s+(" + _WEEKDAY_RE + r")" + _E)
+_MONTHLY: Final = re.compile(_B + r"هر\s+ماه\s+(\d{1,2})\s*(?:ام|م)?" + _E)
 _TIME: Final = re.compile(
     _B + r"(?:ساعت\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*" + r"(صبح|ظهر|بعد از ظهر|بعدازظهر|عصر|شب)?" + _E
 )
@@ -96,6 +99,7 @@ _FILLER: Final = re.compile(r"^(?:که|،|,|:|-|\s)+|(?:که|،|,|:|-|\s)+$")
 class ReminderRequest:
     due_at: datetime  # timezone-aware (UTC)
     text: str
+    recurrence: str | None = None
 
 
 def has_trigger(text: str) -> bool:
@@ -171,6 +175,33 @@ def _parse_clock(body: str) -> tuple[time | None, str]:
     return None, body
 
 
+def next_occurrence(recurrence: str, after: datetime, clock: time) -> datetime:
+    """Return the next matching Tehran wall-clock time, in UTC."""
+    kind, value = recurrence.split(":", 1)
+    target = int(value)
+    local_after = after.astimezone(TEHRAN)
+    if kind == "weekly" and 0 <= target <= 6:
+        day = local_after.date() + timedelta(days=(target - local_after.weekday()) % 7)
+        due = datetime.combine(day, clock, TEHRAN)
+        if due <= local_after:
+            due += timedelta(weeks=1)
+        return due.astimezone(UTC)
+    if kind != "jalali-monthly" or not 1 <= target <= 31:
+        raise ValueError("invalid reminder recurrence")
+
+    today = gregorian_to_jalali(local_after.date())
+    current_month = today.year * 12 + today.month - 1
+    # Skip months that do not contain this day instead of changing the requested date.
+    for offset in range(13):
+        year, month = divmod(current_month + offset, 12)
+        month_day = _safe_date(year, month + 1, target)
+        if month_day is not None:
+            due = datetime.combine(month_day, clock, TEHRAN)
+            if due > local_after:
+                return due.astimezone(UTC)
+    raise ValueError("no matching Jalali date in the next year")
+
+
 def parse_reminder(text: str, now: datetime) -> ReminderRequest | None:
     """Return the requested reminder, or None if no time expression was found.
 
@@ -183,7 +214,19 @@ def parse_reminder(text: str, now: datetime) -> ReminderRequest | None:
     for trigger in TRIGGERS:
         body = body.replace(trigger, " ")
 
-    if match := _RELATIVE.search(body):
+    recurrence = None
+    if match := _MONTHLY.search(body):
+        day_of_month = int(match.group(1))
+        if not 1 <= day_of_month <= 31:
+            return None
+        recurrence = f"jalali-monthly:{day_of_month}"
+    elif match := _WEEKLY.search(body):
+        recurrence = f"weekly:{_WEEKDAY_NAMES[match.group(1)]}"
+
+    if recurrence is not None and match is not None:
+        clock, body = _parse_clock(_cut(body, match))
+        due = next_occurrence(recurrence, local_now, clock or time(9, 0))
+    elif match := _RELATIVE.search(body):
         due = local_now + _number(match.group(1)) * _RELATIVE_UNITS[match.group(2)]
         body = _cut(body, match)
     else:
@@ -198,7 +241,9 @@ def parse_reminder(text: str, now: datetime) -> ReminderRequest | None:
         due = datetime.combine(day, clock or default_time, TEHRAN)
 
     what = _FILLER.sub("", " ".join(body.split())).strip()
-    return ReminderRequest(due_at=due.astimezone(UTC), text=what or "یادآوری")
+    return ReminderRequest(
+        due_at=due.astimezone(UTC), text=what or "یادآوری", recurrence=recurrence
+    )
 
 
 def _cut(body: str, match: re.Match[str]) -> str:

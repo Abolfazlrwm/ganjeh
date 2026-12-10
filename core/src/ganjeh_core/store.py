@@ -26,6 +26,8 @@ from ganjeh_core.db.models import (
     Transaction,
     User,
 )
+from ganjeh_core.jalali import TEHRAN
+from ganjeh_core.reminders import next_occurrence
 from ganjeh_core.text import fold
 
 
@@ -308,11 +310,17 @@ class Store:
 
     # ---- reminders ---------------------------------------------------------
     async def add_reminder(
-        self, session: AsyncSession, ctx: UserContext, due_at: datetime, text: str
+        self,
+        session: AsyncSession,
+        ctx: UserContext,
+        due_at: datetime,
+        text: str,
+        recurrence: str | None = None,
     ) -> int:
         reminder = Reminder(
             user_id=ctx.id,
             due_at=due_at,
+            recurrence=recurrence,
             status=ReminderStatus.PENDING,
             text_ct=ctx.cipher.encrypt(text, "reminder.text"),
         )
@@ -333,26 +341,29 @@ class Store:
     async def claim_due_reminders(
         self, session: AsyncSession, now: datetime, limit: int = 50
     ) -> list[tuple[int, int, bytes]]:
-        """Lock due reminders (SKIP LOCKED: safe with several workers) and mark them sent.
+        """Claim due reminders once, moving recurring reminders to their next occurrence.
 
         Returns (reminder_id, user_id, text_ct); the caller decrypts per user.
         """
-        rows = (
-            await session.execute(
-                select(Reminder.id, Reminder.user_id, Reminder.text_ct)
-                .where(Reminder.status == ReminderStatus.PENDING, Reminder.due_at <= now)
-                .order_by(Reminder.due_at)
-                .limit(limit)
-                .with_for_update(skip_locked=True)
-            )
-        ).all()
-        if rows:
-            await session.execute(
-                update(Reminder)
-                .where(Reminder.id.in_([r[0] for r in rows]))
-                .values(status=ReminderStatus.SENT, sent_at=now)
-            )
-        return [(r[0], r[1], r[2]) for r in rows]
+        rows = await session.scalars(
+            select(Reminder)
+            .where(Reminder.status == ReminderStatus.PENDING, Reminder.due_at <= now)
+            .order_by(Reminder.due_at)
+            .limit(limit)
+            .with_for_update(skip_locked=True)
+        )
+        claimed = []
+        for reminder in rows:
+            reminder.sent_at = now
+            if reminder.recurrence is None:
+                reminder.status = ReminderStatus.SENT
+            else:
+                clock = reminder.due_at.astimezone(TEHRAN).time()
+                reminder.due_at = next_occurrence(reminder.recurrence, now, clock)
+            claimed.append((reminder.id, reminder.user_id, reminder.text_ct))
+        if claimed:
+            await session.flush()
+        return claimed
 
     async def cancel_reminder(
         self, session: AsyncSession, ctx: UserContext, reminder_id: int

@@ -154,7 +154,9 @@ async def on_reminder(w: WorkerContext, user: UserContext, text: str) -> str:
     if request.due_at <= datetime.now(UTC):
         return "این زمان گذشته است؛ یک زمان در آینده بگو."
     async with transaction(w.sessions) as session:
-        reminder_id = await w.store.add_reminder(session, user, request.due_at, request.text)
+        reminder_id = await w.store.add_reminder(
+            session, user, request.due_at, request.text, recurrence=request.recurrence
+        )
     return (
         f"⏰ یادآور {num(reminder_id)} تنظیم شد:\n{replies.when(request.due_at)}\n«{request.text}»"
     )

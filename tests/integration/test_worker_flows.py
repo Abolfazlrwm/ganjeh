@@ -20,6 +20,7 @@ from ganjeh_bot.ingest import ingest
 from ganjeh_bot.models import FileRef, IncomingMessage
 from ganjeh_core.config import Settings
 from ganjeh_core.crypto import MasterKey, encode_key, generate_key
+from ganjeh_core.db.session import transaction
 from ganjeh_core.processing import links
 from ganjeh_core.providers.embeddings import HashEmbedding
 from ganjeh_core.queue import JobQueue
@@ -225,6 +226,28 @@ async def test_reminder_is_scheduled_and_delivered(worker: WorkerContext) -> Non
     assert worker.adapters["telegram"].sent[-1][1].startswith("⏰ یادآوری:")  # type: ignore[attr-defined]
     assert "یادآور فعالی نداری" in await say(worker, msg("/reminders"))
     assert "متوجه نشدم" in await say(worker, msg("یادم بنداز یه کاری"))
+
+
+async def test_recurring_reminder_is_delivered_once_and_can_be_cancelled(
+    worker: WorkerContext,
+) -> None:
+    message = msg("هر شنبه ساعت ۹ صبح یادم بنداز مرور برنامه")
+    reply = await say(worker, message)
+    assert reply.startswith("⏰ یادآور ۱ تنظیم شد")
+    async with transaction(worker.sessions) as session:
+        user = await worker.store.get_or_create_user(
+            session, message.platform, message.user_id, message.chat_id
+        )
+        [(reminder_id, first, _)] = await worker.store.pending_reminders(session, user)
+    assert await deliver_due_reminders(worker, first) == 1
+    assert await deliver_due_reminders(worker, first) == 0
+    async with transaction(worker.sessions) as session:
+        [(same_id, second, text)] = await worker.store.pending_reminders(session, user)
+        assert same_id == reminder_id
+        assert second == first + timedelta(weeks=1)
+        assert text == "مرور برنامه"
+        assert await worker.store.cancel_reminder(session, user, same_id)
+    assert await deliver_due_reminders(worker, second) == 0
 
 
 async def test_ask_with_and_without_llm(worker: WorkerContext) -> None:
