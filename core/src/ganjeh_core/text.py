@@ -167,7 +167,7 @@ def query_terms(text: str) -> list[str]:
     return list(dict.fromkeys(tokenize(text)))
 
 
-_SENTENCE_END: Final = re.compile(r"(?<=[.!?؟!…\n])\s+")
+_SENTENCE_END: Final = re.compile(r"[\r\n]+|(?<=[.!?؟…])\s+")
 
 
 def sentences(text: str) -> list[str]:
