@@ -25,6 +25,11 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Both stages share Python 3.12 with CI and .python-version. Keep taking
+    # patch releases; change the minor line only with a full wheel/compose test.
+    ignore:
+      - dependency-name: python
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
     groups:
       docker:
         patterns: ["*"]
