@@ -1,0 +1,24 @@
+{"id": "q-001-english", "prompt": "wifi password cafe lamiz", "expected": "item-001", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-079-english", "prompt": "car insurance peugeot 207", "expected": "item-079", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-080-english", "prompt": "blood test results hemoglobin", "expected": "item-080", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-089-english", "prompt": "flight ticket tehran to mashhad", "expected": "item-089", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-027-english", "prompt": "docker cleanup unused images command", "expected": "item-027", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-029-english", "prompt": "python pandas read big csv file", "expected": "item-029", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-036-english", "prompt": "work visa for germany", "expected": "item-036", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-084-english", "prompt": "kubernetes course certificate", "expected": "item-084", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-078-english", "prompt": "laptop invoice lenovo thinkpad", "expected": "item-078", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-034-english", "prompt": "house rent deposit and contract", "expected": "item-034", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-005-english", "prompt": "dentist office address", "expected": "item-005", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-011-english", "prompt": "weekly grocery shopping list", "expected": "item-011", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-015-english", "prompt": "birthday gift idea for sara", "expected": "item-015", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-028-english", "prompt": "git undo last commit keep changes", "expected": "item-028", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-038-english", "prompt": "tips for better sleep", "expected": "item-038", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-092-english", "prompt": "salary deposit saman bank", "expected": "item-092", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-095-english", "prompt": "gas bill payment", "expected": "item-095", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-035-english", "prompt": "good plumber phone number", "expected": "item-035", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-030-english", "prompt": "books i should read", "expected": "item-030", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-083-english", "prompt": "istanbul trip itinerary", "expected": "item-083", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-026-english", "prompt": "server ssh port firewall settings", "expected": "item-026", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-033-english", "prompt": "diet plan breakfast oats", "expected": "item-033", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-042-english", "prompt": "best time to travel to kish island", "expected": "item-042", "metadata": {"variant": "english", "kind": "text"}}
+{"id": "q-105-english", "prompt": "name ideas for my cat", "expected": "item-105", "metadata": {"variant": "english", "kind": "text"}}

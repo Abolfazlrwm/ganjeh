@@ -92,6 +92,23 @@ async def test_hybrid_search_and_isolation(
         assert await search.chunk_texts(s, intruder, [hits[0].chunk_id]) == {}
 
 
+async def test_finglish_vector_query_matches_reference_implementation(
+    sessions: async_sessionmaker[AsyncSession], store: Store, search: PgSearch
+) -> None:
+    ctx, ids = await _seed(sessions, store, search)
+    memory = MemoryIndex(HashEmbedding(64))
+    for item_id, doc in zip(ids, DOCS, strict=True):
+        memory.add(item_id, doc)
+    async with sessions() as s:
+        for query in ["ramz wifi kafe", "ghest vam maskan", "ketab baraye motalee"]:
+            pg_hits = await search.vector(s, ctx, query)
+            mem_hits = memory.vector(query)
+            assert [h.item_id for h in pg_hits] == [h.item_id for h in mem_hits], query
+            for a, b in zip(pg_hits, mem_hits, strict=True):
+                assert a.score == pytest.approx(b.score, rel=1e-6)
+        assert (await search.vector(s, ctx, "ramz wifi kafe"))[0].item_id == ids[5]
+
+
 async def test_tag_filter_restricts_results(
     sessions: async_sessionmaker[AsyncSession], store: Store, search: PgSearch
 ) -> None:

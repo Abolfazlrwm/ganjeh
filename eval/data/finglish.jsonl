@@ -22,3 +22,51 @@
 {"id": "q-052-finglish", "prompt": "amoozeshe gitar akord", "expected": "item-052", "metadata": {"variant": "finglish", "kind": "link"}}
 {"id": "q-056-finglish", "prompt": "madareke gereftane passport", "expected": "item-056", "metadata": {"variant": "finglish", "kind": "link"}}
 {"id": "q-062-finglish", "prompt": "nahare jome khoone maman ash reshte", "expected": "item-062", "metadata": {"variant": "finglish", "kind": "voice"}}
+{"id": "q-004-finglish", "prompt": "shomare shaba hesabe ali kansert", "expected": "item-004", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-006-finglish", "prompt": "nobate cheshmpezeshki dr ahmadi farabi", "expected": "item-006", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-013-finglish", "prompt": "ideye estartap nobatdehi arayeshgah", "expected": "item-013", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-017-finglish", "prompt": "naghlghol movafaghiat talashhaye koochik", "expected": "item-017", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-018-finglish", "prompt": "tamdide govahiname daftare police", "expected": "item-018", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-020-finglish", "prompt": "size lebase bacheha kafsh arian", "expected": "item-020", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-022-finglish", "prompt": "mosahebe kari kubernetes hoghoogh", "expected": "item-022", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-024-finglish", "prompt": "karaye emrooz ersale factor be moshtari", "expected": "item-024", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-026-finglish", "prompt": "tanzimate server ssh firewall", "expected": "item-026", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-027-finglish", "prompt": "pak kardane imajhaye docker", "expected": "item-027", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-028-finglish", "prompt": "git bargardandane akharin commit", "expected": "item-028", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-030-finglish", "prompt": "ketabhaee ke bayad bekhoonam boofe koor", "expected": "item-030", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-031-finglish", "prompt": "filmaye pishnahadie ali jodaei nader az simin", "expected": "item-031", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-033-finglish", "prompt": "rejime taghzie sobhane jo doosar", "expected": "item-033", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-034-finglish", "prompt": "ejare khoone vadie 200 milion", "expected": "item-034", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-036-finglish", "prompt": "mohajerat kari alman vizaye kar", "expected": "item-036", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-038-finglish", "prompt": "nokat baraye khabe behtar kafein", "expected": "item-038", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-039-finglish", "prompt": "moghayeseye bimehaye takmili 1405", "expected": "item-039", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-040-finglish", "prompt": "yadgiri mashin python regresion khatti", "expected": "item-040", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-041-finglish", "prompt": "tarikhche takhte jamshid", "expected": "item-041", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-042-finglish", "prompt": "behtarin zamane safar be kish", "expected": "item-042", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-043-finglish", "prompt": "sarmayegozari sandooghe daramad sabet", "expected": "item-043", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-044-finglish", "prompt": "ketabe sooti shazde koochooloo shamloo", "expected": "item-044", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-046-finglish", "prompt": "tarze pokhte nane barbari", "expected": "item-046", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-047-finglish", "prompt": "maliat khanehaye khali", "expected": "item-047", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-048-finglish", "prompt": "varzesh baraye kamardard", "expected": "item-048", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-050-finglish", "prompt": "tarfandaye excel baraye hesabdari", "expected": "item-050", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-051-finglish", "prompt": "podcast radio marz ghesmat 42", "expected": "item-051", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-053-finglish", "prompt": "sabtenam vame ezdevaj", "expected": "item-053", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-054-finglish", "prompt": "kafehaye denj esfahan", "expected": "item-054", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-058-finglish", "prompt": "darmane khanegi sarmakhordegi asal", "expected": "item-058", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-059-finglish", "prompt": "seriale shahrzad fasle aval", "expected": "item-059", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-060-finglish", "prompt": "sakhte rezome englisi", "expected": "item-060", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-061-finglish", "prompt": "mashino bebaram karwash roghan avaz", "expected": "item-061", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-065-finglish", "prompt": "tamire kooler aghaye sadeghi", "expected": "item-065", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-067-finglish", "prompt": "ghorse ahan ba abe porteghal", "expected": "item-067", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-072-finglish", "prompt": "sharje mahane sakhteman asansor", "expected": "item-072", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-075-finglish", "prompt": "resturan sonati shahrzad kababe bakhtiari", "expected": "item-075", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-077-finglish", "prompt": "karname terme paeez daneshkade bargh", "expected": "item-077", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-080-finglish", "prompt": "azmayeshe khoon hemoglobin ferritin", "expected": "item-080", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-082-finglish", "prompt": "mashin lebasshooii snowa code khata e21", "expected": "item-082", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-083-finglish", "prompt": "barname safare estanbol", "expected": "item-083", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-089-finglish", "prompt": "belite parvaz tehran mashhad", "expected": "item-089", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-090-finglish", "prompt": "madareke vame maskan", "expected": "item-090", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-101-finglish", "prompt": "ketabhaye amanati ketabkhane", "expected": "item-101", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-105-finglish", "prompt": "esm baraye gorbe", "expected": "item-105", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-106-finglish", "prompt": "giahane aparatmani kam noor", "expected": "item-106", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-110-finglish", "prompt": "safare tabestan yazd kashan kavir", "expected": "item-110", "metadata": {"variant": "finglish", "kind": "text"}}

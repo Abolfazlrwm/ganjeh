@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Finglish search: Latin-script queries such as `ramz wifi` match Persian notes. Keyword
+  search ORs bounded Persian spellings into BM25 (#19, @Aaditya1305), and the vector half
+  of hybrid search now embeds the query respelled with spellings found in the user's own
+  archive (#25). With the shipped configuration, Recall@5 on 90 Finglish queries rose
+  from 0.678 to 1.000; English and Persian queries rank as before.
+- Recurring reminders: «هر شنبه …» weekly and «هر ماه ۵ام …» on a Jalali day, with a
+  nullable `reminders.recurrence` column (migration 0002) (#20, @Aaditya1305).
+- `/tags` lists your tags with item counts (#18, @Aaditya1305).
+- Pets and veterinary care (`#حیوان_خانگی`) in the topic lexicon (#15, @Aaditya1305).
+- Benchmark: 25 everyday notes and 50 colloquial, typo and Finglish queries, now 386
+  queries (#17, @Aaditya1305); optional Finglish (72) and English (24) query sets.
+
 ## [0.1.0] - 2026-12-08
 
 First public release: the MVP of a Persian-first second brain for Telegram and Bale.
