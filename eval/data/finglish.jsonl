@@ -1,0 +1,24 @@
+{"id": "q-001-finglish", "prompt": "ramz wifi cafe lamiz", "expected": "item-001", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-002-finglish", "prompt": "ramze wifi khoone mamanbozorg", "expected": "item-002", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-003-finglish", "prompt": "kode eshterak ghabze bargh", "expected": "item-003", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-005-finglish", "prompt": "adres matab dandaanpezeshk", "expected": "item-005", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-007-finglish", "prompt": "daroohaye baba", "expected": "item-007", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-008-finglish", "prompt": "dastoor pokht ghormeh sabzi", "expected": "item-008", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-009-finglish", "prompt": "keyk shokolati bedoone fer", "expected": "item-009", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-010-finglish", "prompt": "makarooni sos sefid", "expected": "item-010", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-011-finglish", "prompt": "liste kharid hafte", "expected": "item-011", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-012-finglish", "prompt": "kharide eyd norooz", "expected": "item-012", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-014-finglish", "prompt": "gheymate tala dolar robot", "expected": "item-014", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-015-finglish", "prompt": "kado tavalode sara", "expected": "item-015", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-016-finglish", "prompt": "sheere sohrab cheshm ha ra bayad shost", "expected": "item-016", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-019-finglish", "prompt": "pelak mashine peugeot 207", "expected": "item-019", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-021-finglish", "prompt": "ramz samaneh golestan", "expected": "item-021", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-023-finglish", "prompt": "jalase team back end database", "expected": "item-023", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-025-finglish", "prompt": "tamdid damane", "expected": "item-025", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-029-finglish", "prompt": "khandane file bozorg csv pandas", "expected": "item-029", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-032-finglish", "prompt": "barname tamrine bashgah", "expected": "item-032", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-035-finglish", "prompt": "shomare loolekesh", "expected": "item-035", "metadata": {"variant": "finglish", "kind": "text"}}
+{"id": "q-049-finglish", "prompt": "kharid laptop barname nevisi", "expected": "item-049", "metadata": {"variant": "finglish", "kind": "link"}}
+{"id": "q-052-finglish", "prompt": "amoozeshe gitar akord", "expected": "item-052", "metadata": {"variant": "finglish", "kind": "link"}}
+{"id": "q-056-finglish", "prompt": "madareke gereftane passport", "expected": "item-056", "metadata": {"variant": "finglish", "kind": "link"}}
+{"id": "q-062-finglish", "prompt": "nahare jome khoone maman ash reshte", "expected": "item-062", "metadata": {"variant": "finglish", "kind": "voice"}}

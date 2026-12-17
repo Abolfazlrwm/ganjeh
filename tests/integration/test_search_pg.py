@@ -45,6 +45,7 @@ async def test_keyword_search_handles_persian_spelling_variants(
             ("قسط وام", ids[0]),
             ("كتابها نوروز", ids[4]),  # Arabic kaf, no ZWNJ
             ("رمز وای فای", ids[5]),
+            ("ramz wifi", ids[5]),
             ("88776655", ids[5]),  # ASCII digits find Persian digits
             ("دندانپزشک اصفهان", ids[3]),
         ]:
@@ -61,7 +62,13 @@ async def test_postgres_bm25_matches_reference_implementation(
     for item_id, doc in zip(ids, DOCS, strict=True):
         memory.add(item_id, doc)
     async with sessions() as s:
-        for query in ["قسط وام بانک", "خرید نان", "یادگیری ماشین فارسی", "کتاب برای مطالعه"]:
+        for query in [
+            "قسط وام بانک",
+            "خرید نان",
+            "یادگیری ماشین فارسی",
+            "کتاب برای مطالعه",
+            "ramz wifi",
+        ]:
             pg_hits = await search.keyword(s, ctx, query)
             mem_hits = memory.keyword(query)
             assert [h.item_id for h in pg_hits] == [h.item_id for h in mem_hits], query

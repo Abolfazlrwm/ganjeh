@@ -21,6 +21,11 @@ Files: `data/corpus.jsonl`, `data/queries.jsonl` (persianeval sample schema
 The authored source is `build_dataset.py`. All notes and queries use synthetic
 content. The everyday notes are an extension of the original benchmark.
 
+`data/finglish.jsonl` holds 24 more Latin-script queries for existing documents. They
+stay outside the frozen benchmark so its numbers remain comparable; run
+`python eval/run_eval.py --finglish --embedder none --embedder hash` to add them. They
+are reported under the `finglish` variant together with the 18 queries above.
+
 ## Results on the original 336 queries (equal-weight fusion)
 
 Recall@k = expected item in the top k; MRR@10 = mean reciprocal rank. 95% bootstrap
