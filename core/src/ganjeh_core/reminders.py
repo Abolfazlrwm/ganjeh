@@ -6,7 +6,7 @@ Supported time expressions (any digits: Persian, Arabic or ASCII):
 * day + month name, optional year: ``۵ آذر``, ``۱۲ فروردین ۱۴۰۶``
 * ``امروز``, ``امشب``, ``فردا``, ``پس‌فردا``
 * weekdays: ``شنبه`` … ``جمعه`` (next occurrence)
-* recurrence: ``هر شنبه`` or ``هر ماه ۵ام`` in the Jalali calendar
+* recurrence: ``هر روز``, ``هر شنبه`` or ``هر ماه ۵ام`` in the Jalali calendar
 * relative: ``۲ ساعت دیگه``, ``نیم ساعت بعد``, ``سه روز دیگر``, ``یک هفته دیگه``
 * time of day: ``ساعت ۱۰``, ``ساعت ۸:۳۰ شب``, ``۱۷:۴۵``
 
@@ -22,7 +22,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from typing import Final
 
 from ganjeh_core.jalali import MONTHS, TEHRAN, gregorian_to_jalali, jalali_to_gregorian
-from ganjeh_core.text import ZWNJ, normalize, to_ascii_digits
+from ganjeh_core.text import ZWNJ, normalize, to_ascii_digits, to_persian_digits
 
 TRIGGERS: Final[tuple[str, ...]] = (
     "یادم بنداز",
@@ -78,6 +78,7 @@ _WEEKDAY_NAMES: Final[dict[str, int]] = {
     "یک شنبه": 6,
 }
 _WEEKDAY_RE: Final = "|".join(sorted(_WEEKDAY_NAMES, key=len, reverse=True))
+_WEEKDAY_LABELS: Final = ("دوشنبه", "سه‌شنبه", "چهارشنبه", "پنجشنبه", "جمعه", "شنبه", "یکشنبه")
 
 _RELATIVE: Final = re.compile(_B + _NUM + r"\s*(دقیقه|ساعت|روز|هفته|ماه)\s*(?:دیگه|دیگر|بعد)" + _E)
 _EXPLICIT: Final = re.compile(_B + r"(1[34]\d\d)[/\-.](\d{1,2})[/\-.](\d{1,2})" + _E)
@@ -87,6 +88,7 @@ _DAY_MONTH: Final = re.compile(
 _DAY_WORD: Final = re.compile(_B + r"(پس فردا|پسفردا|فردا|امروز|امشب)" + _E)
 _WEEKDAY: Final = re.compile(_B + r"(" + _WEEKDAY_RE + r")" + _E)
 _WEEKLY: Final = re.compile(_B + r"هر\s+(" + _WEEKDAY_RE + r")" + _E)
+_DAILY: Final = re.compile(_B + r"هر\s+روز" + _E)
 _MONTHLY: Final = re.compile(_B + r"هر\s+ماه\s+(\d{1,2})\s*(?:ام|م)?" + _E)
 _TIME: Final = re.compile(
     _B + r"(?:ساعت\s*)?(\d{1,2})(?:[:.](\d{2}))?\s*" + r"(صبح|ظهر|بعد از ظهر|بعدازظهر|عصر|شب)?" + _E
@@ -180,6 +182,11 @@ def next_occurrence(recurrence: str, after: datetime, clock: time) -> datetime:
     kind, value = recurrence.split(":", 1)
     target = int(value)
     local_after = after.astimezone(TEHRAN)
+    if kind == "daily" and target == 1:
+        due = datetime.combine(local_after.date(), clock, TEHRAN)
+        if due <= local_after:
+            due += timedelta(days=1)
+        return due.astimezone(UTC)
     if kind == "weekly" and 0 <= target <= 6:
         day = local_after.date() + timedelta(days=(target - local_after.weekday()) % 7)
         due = datetime.combine(day, clock, TEHRAN)
@@ -222,6 +229,8 @@ def parse_reminder(text: str, now: datetime) -> ReminderRequest | None:
         recurrence = f"jalali-monthly:{day_of_month}"
     elif match := _WEEKLY.search(body):
         recurrence = f"weekly:{_WEEKDAY_NAMES[match.group(1)]}"
+    elif match := _DAILY.search(body):
+        recurrence = "daily:1"
 
     if recurrence is not None and match is not None:
         clock, body = _parse_clock(_cut(body, match))
@@ -244,6 +253,23 @@ def parse_reminder(text: str, now: datetime) -> ReminderRequest | None:
     return ReminderRequest(
         due_at=due.astimezone(UTC), text=what or "یادآوری", recurrence=recurrence
     )
+
+
+def describe_recurrence(recurrence: str, *, explain_skips: bool = False) -> str:
+    """Persian label for a stored rule: «هر روز», «هر شنبه» or «روز ۵ هر ماه»."""
+    kind, value = recurrence.split(":", 1)
+    target = int(value)
+    if kind == "daily" and target == 1:
+        return "هر روز"
+    if kind == "weekly" and 0 <= target <= 6:
+        return f"هر {_WEEKDAY_LABELS[target]}"
+    if kind == "jalali-monthly" and 1 <= target <= 31:
+        label = f"روز {to_persian_digits(target)} هر ماه"
+        # Months 7-11 have 30 days and Esfand 29 (30 in leap years); next_occurrence skips them.
+        if explain_skips and target >= 30:
+            label += "؛ ماه‌هایی که این روز را ندارند رد می‌شوند"
+        return label
+    raise ValueError("invalid reminder recurrence")
 
 
 def _cut(body: str, match: re.Match[str]) -> str:

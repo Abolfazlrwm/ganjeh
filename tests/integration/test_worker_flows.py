@@ -234,15 +234,20 @@ async def test_recurring_reminder_is_delivered_once_and_can_be_cancelled(
     message = msg("هر شنبه ساعت ۹ صبح یادم بنداز مرور برنامه")
     reply = await say(worker, message)
     assert reply.startswith("⏰ یادآور ۱ تنظیم شد")
+    assert "🔁 هر شنبه" in reply
+    assert "(🔁 هر شنبه) — مرور برنامه" in await say(worker, msg("/reminders"))
     async with transaction(worker.sessions) as session:
         user = await worker.store.get_or_create_user(
             session, message.platform, message.user_id, message.chat_id
         )
-        [(reminder_id, first, _)] = await worker.store.pending_reminders(session, user)
+        [(reminder_id, first, _, rule)] = await worker.store.pending_reminders(session, user)
+        assert rule == "weekly:5"
+        exported = await worker.store.export(session, user)
+        assert exported["reminders"][0]["recurrence"] == "weekly:5"
     assert await deliver_due_reminders(worker, first) == 1
     assert await deliver_due_reminders(worker, first) == 0
     async with transaction(worker.sessions) as session:
-        [(same_id, second, text)] = await worker.store.pending_reminders(session, user)
+        [(same_id, second, text, _)] = await worker.store.pending_reminders(session, user)
         assert same_id == reminder_id
         assert second == first + timedelta(weeks=1)
         assert text == "مرور برنامه"
