@@ -8,7 +8,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ganjeh_core.crypto import MasterKey, generate_key
 from ganjeh_core.db.models import Reminder, ReminderStatus
 from ganjeh_core.jalali import TEHRAN, jalali_to_gregorian
-from ganjeh_core.reminders import has_trigger, next_occurrence, parse_reminder
+from ganjeh_core.reminders import (
+    describe_recurrence,
+    has_trigger,
+    next_occurrence,
+    parse_reminder,
+)
 from ganjeh_core.store import Store
 
 # Tuesday 17 Azar 1405, 10:00 Tehran
@@ -165,3 +170,45 @@ def test_has_trigger() -> None:
     assert has_trigger("فردا یادم بنداز")
     assert has_trigger("/remind فردا")
     assert not has_trigger("یادداشت معمولی")
+
+
+def test_daily_recurrence_starts_at_the_next_matching_time() -> None:
+    passed = parse_reminder("هر روز ساعت ۸ صبح یادم بنداز قرص آهن", NOW)
+    assert passed is not None
+    assert passed.recurrence == "daily:1"
+    assert passed.text == "قرص آهن"
+    assert passed.due_at == datetime(2026, 12, 9, 8, 0, tzinfo=TEHRAN).astimezone(UTC)
+    upcoming = parse_reminder("هر روز ساعت ۱۱ یادم بنداز آب", NOW)
+    assert upcoming is not None
+    assert upcoming.due_at == (NOW + timedelta(hours=1)).astimezone(UTC)
+    after_delivery = next_occurrence("daily:1", upcoming.due_at, time(11))
+    assert after_delivery == upcoming.due_at + timedelta(days=1)
+
+
+def test_every_day_must_be_its_own_word() -> None:
+    request = parse_reminder("فردا ساعت ۹ یادم بنداز هر روزی که شد ورزش", NOW)
+    assert request is not None
+    assert request.recurrence is None
+
+
+@pytest.mark.parametrize(
+    ("rule", "label"),
+    [
+        ("daily:1", "هر روز"),
+        ("weekly:5", "هر شنبه"),
+        ("weekly:1", "هر سه‌شنبه"),
+        ("jalali-monthly:5", "روز ۵ هر ماه"),
+        ("jalali-monthly:31", "روز ۳۱ هر ماه"),
+    ],
+)
+def test_recurrence_labels_are_persian(rule: str, label: str) -> None:
+    assert describe_recurrence(rule) == label
+
+
+def test_month_end_rules_explain_skipped_months_when_asked() -> None:
+    assert describe_recurrence("jalali-monthly:30", explain_skips=True).endswith(
+        "ماه‌هایی که این روز را ندارند رد می‌شوند"
+    )
+    assert describe_recurrence("jalali-monthly:29", explain_skips=True) == "روز ۲۹ هر ماه"
+    with pytest.raises(ValueError, match="invalid"):
+        describe_recurrence("yearly:1")

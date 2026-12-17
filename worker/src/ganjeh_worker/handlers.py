@@ -18,7 +18,7 @@ from ganjeh_core.jalali import MONTHS, TEHRAN, month_bounds, today_jalali
 from ganjeh_core.processing.finance import format_toman, parse_bank_sms
 from ganjeh_core.processing.links import find_urls
 from ganjeh_core.processing.telegram_export import ExportFormatError, parse_export
-from ganjeh_core.reminders import has_trigger, parse_reminder
+from ganjeh_core.reminders import describe_recurrence, has_trigger, parse_reminder
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import fold, normalize, snippet, to_ascii_digits
 from ganjeh_worker import pipeline, replies
@@ -157,8 +157,14 @@ async def on_reminder(w: WorkerContext, user: UserContext, text: str) -> str:
         reminder_id = await w.store.add_reminder(
             session, user, request.due_at, request.text, recurrence=request.recurrence
         )
+    repeat = (
+        f"\n🔁 {describe_recurrence(request.recurrence, explain_skips=True)}"
+        if request.recurrence
+        else ""
+    )
     return (
-        f"⏰ یادآور {num(reminder_id)} تنظیم شد:\n{replies.when(request.due_at)}\n«{request.text}»"
+        f"⏰ یادآور {num(reminder_id)} تنظیم شد:\n{replies.when(request.due_at)}{repeat}"
+        f"\n«{request.text}»"
     )
 
 
@@ -333,7 +339,10 @@ async def cmd_reminders(w: WorkerContext, user: UserContext, msg: IncomingMessag
         return "یادآور فعالی نداری. مثال: «فردا ساعت ۸ یادم بنداز دارو»"
     lines = ["⏰ یادآورهای فعال:"]
     lines += [
-        f"{num(rid)}. {replies.when(due)} — {snippet(text, 80)}" for rid, due, text in pending
+        f"{num(r.id)}. {replies.when(r.due_at)}"
+        + (f" (🔁 {describe_recurrence(r.recurrence)})" if r.recurrence else "")
+        + f" — {snippet(r.text, 80)}"
+        for r in pending
     ]
     lines.append("لغو: /cancel شماره")
     return "\n".join(lines)

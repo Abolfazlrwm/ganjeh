@@ -11,7 +11,7 @@ import json
 from collections import Counter
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any
+from typing import Any, NamedTuple
 
 from sqlalchemy import delete, func, select, update
 from sqlalchemy.dialects.postgresql import insert
@@ -60,6 +60,13 @@ class ItemView:
         from ganjeh_core.text import snippet  # noqa: PLC0415 - avoid cycle at import time
 
         return snippet(self.title or self.summary or self.body or self.url or self.kind, 70)
+
+
+class PendingReminder(NamedTuple):
+    id: int
+    due_at: datetime
+    text: str
+    recurrence: str | None  # see ganjeh_core.reminders.next_occurrence
 
 
 def normalize_tag(tag: str) -> str:
@@ -342,13 +349,18 @@ class Store:
 
     async def pending_reminders(
         self, session: AsyncSession, ctx: UserContext
-    ) -> list[tuple[int, datetime, str]]:
+    ) -> list[PendingReminder]:
         rows = await session.scalars(
             select(Reminder)
             .where(Reminder.user_id == ctx.id, Reminder.status == ReminderStatus.PENDING)
             .order_by(Reminder.due_at)
         )
-        return [(r.id, r.due_at, ctx.cipher.decrypt(r.text_ct, "reminder.text")) for r in rows]
+        return [
+            PendingReminder(
+                r.id, r.due_at, ctx.cipher.decrypt(r.text_ct, "reminder.text"), r.recurrence
+            )
+            for r in rows
+        ]
 
     async def claim_due_reminders(
         self, session: AsyncSession, now: datetime, limit: int = 50
@@ -433,6 +445,7 @@ class Store:
                 {
                     "due_at": r.due_at.isoformat(),
                     "status": r.status,
+                    "recurrence": r.recurrence,
                     "text": ctx.cipher.decrypt(r.text_ct, "reminder.text"),
                 }
                 for r in reminders

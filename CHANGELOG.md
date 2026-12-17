@@ -13,7 +13,9 @@ All notable changes to this project are documented here. The format follows
   archive (#25). With the shipped configuration, Recall@5 on 90 Finglish queries rose
   from 0.678 to 1.000; English and Persian queries rank as before.
 - Recurring reminders: «هر شنبه …» weekly and «هر ماه ۵ام …» on a Jalali day, with a
-  nullable `reminders.recurrence` column (migration 0002) (#20, @Aaditya1305).
+  nullable `reminders.recurrence` column (migration 0002) (#20, @Aaditya1305). «هر روز …»
+  repeats daily; confirmations and `/reminders` show the rule (🔁) and `/export`
+  includes it (#26).
 - `/tags` lists your tags with item counts (#18, @Aaditya1305).
 - Pets and veterinary care (`#حیوان_خانگی`) in the topic lexicon (#15, @Aaditya1305).
 - Benchmark: 25 everyday notes and 50 colloquial, typo and Finglish queries, now 386
