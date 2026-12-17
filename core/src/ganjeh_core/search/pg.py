@@ -23,7 +23,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ganjeh_core.db.models import Chunk, ChunkTerm, Item, ItemTag
 from ganjeh_core.providers.embeddings import EmbeddingProvider
 from ganjeh_core.search.chunking import chunk_text
-from ganjeh_core.search.finglish import keyword_query_terms
+from ganjeh_core.search.finglish import (
+    keyword_query_terms,
+    respell_for_vectors,
+    respelling_terms,
+)
 from ganjeh_core.search.scoring import K1, B, ChunkHit, SearchHit, rrf_fuse, within_margin
 from ganjeh_core.store import UserContext, normalize_tag
 from ganjeh_core.text import term_frequencies
@@ -149,7 +153,9 @@ class PgSearch:
     ) -> list[ChunkHit]:
         if self.embedder is None:
             return []
-        q = await asyncio.to_thread(self.embedder.embed_query, query)
+        lookup = respelling_terms(query)
+        known = await self._known_terms(session, ctx, lookup) if lookup else set()
+        q = await asyncio.to_thread(self.embedder.embed_query, respell_for_vectors(query, known))
         distance = Chunk.embedding.cosine_distance(bindparam("q", q, type_=Vector()))
         stmt = (
             select(Chunk.id, Chunk.item_id, distance.label("distance"))
@@ -209,6 +215,17 @@ class PgSearch:
                 session, ctx, item.id, f"{title}\n{content}" if title else content
             )
         return total
+
+    @staticmethod
+    async def _known_terms(session: AsyncSession, ctx: UserContext, terms: set[str]) -> set[str]:
+        """The subset of ``terms`` that occurs anywhere in this user's blind index."""
+        by_hash = {ctx.cipher.term_hash(term): term for term in terms}
+        rows = await session.scalars(
+            select(ChunkTerm.term)
+            .where(ChunkTerm.user_id == ctx.id, ChunkTerm.term.in_(list(by_hash)))
+            .distinct()
+        )
+        return {by_hash[value] for value in rows}
 
     @staticmethod
     def _tag_hash(ctx: UserContext, tag: str | None) -> int | None:

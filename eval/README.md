@@ -21,10 +21,15 @@ Files: `data/corpus.jsonl`, `data/queries.jsonl` (persianeval sample schema
 The authored source is `build_dataset.py`. All notes and queries use synthetic
 content. The everyday notes are an extension of the original benchmark.
 
-`data/finglish.jsonl` holds 24 more Latin-script queries for existing documents. They
-stay outside the frozen benchmark so its numbers remain comparable; run
-`python eval/run_eval.py --finglish --embedder none --embedder hash` to add them. They
-are reported under the `finglish` variant together with the 18 queries above.
+Two optional query sets stay outside the frozen benchmark, so its numbers remain
+comparable:
+
+- `data/finglish.jsonl` (`--finglish`): 72 more Latin-script queries for existing
+  documents. The first 24 came with the keyword expansion (#19); the other 48 were
+  written by the maintainer before the hybrid change described below. They are
+  reported under the `finglish` variant together with the 18 queries above.
+- `data/english.jsonl` (`--english`): 24 English queries, a guard that Finglish
+  handling leaves cross-lingual search alone.
 
 ## Results on the original 336 queries (equal-weight fusion)
 
@@ -54,6 +59,41 @@ What this says:
   spelling (0.679 -> 0.991 R@5).
 - BM25 cannot bridge paraphrases (0.48); multilingual embeddings can (0.84).
 - With equal weights, the weaker BM25 ranking pulls the hybrid below e5-small alone.
+
+## Finglish (Persian typed in Latin script)
+
+Keyword search ORs up to 12 Persian spellings of each Latin word into BM25 (#19).
+That alone left the vector half of hybrid search reading Latin text, and with the
+shipped vector weight of 5 the vector ranking outvotes BM25. The vector query is now
+respelled with the Persian spellings the user's own archive contains (the longest
+attested one per word), and the spelling generator keeps the cheapest spellings at
+every letter instead of truncating, so a late choice such as a silent final «e» is
+no longer cut off; a leading vowel may also be «ع». A query is respelled only when
+at least half of its Latin words that the archive lacks have an attested spelling.
+The English set was added after a first version turned "name ideas for my cat" into
+«نامه …»; it pins that rule.
+
+All 90 Finglish queries (18 in the benchmark + 72 optional), before → after:
+
+| System | R@5 | MRR@10 |
+|---|---|---|
+| Ganjeh keyword (BM25) | 0.978 → **1.000** | 0.917 → **0.969** |
+| Hybrid, hash vectors (CI) | 0.844 → **0.989** | 0.506 → **0.935** |
+| Vector, multilingual-e5-small | 0.544 → **0.967** | 0.434 → **0.927** |
+| **Hybrid, shipped** (e5-small, weight 5, margin 0.03) | 0.678 → **1.000** | 0.617 → **0.955** |
+
+The 24 English queries score the same with the shipped hybrid (R@5 1.000, MRR 0.967),
+and every non-Finglish variant of the benchmark returns identical rankings. On the 48
+maintainer-written queries alone, the shipped hybrid moved from R@5 29/48 to 48/48.
+Reports: `results/finglish-offline.json`, `results/finglish-e5-small-shipped.json`.
+
+```bash
+uv run python eval/run_eval.py --finglish --english --embedder none --embedder hash
+uv run python eval/run_eval.py --finglish --english --vector-weight 5 --vector-margin 0.03 \
+    --embedder local:intfloat/multilingual-e5-small
+```
+
+Measured on 2026-12-17 (Python 3.13, fastembed 0.9.1, CPU).
 
 ## Fusion weight, chosen on dev, reported on held-out test
 

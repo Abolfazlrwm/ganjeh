@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from ganjeh_core.providers.embeddings import EmbeddingProvider
 from ganjeh_core.search.chunking import chunk_text
-from ganjeh_core.search.finglish import keyword_query_terms
+from ganjeh_core.search.finglish import keyword_query_terms, respell_for_vectors
 from ganjeh_core.search.scoring import (
     ChunkHit,
     SearchHit,
@@ -72,7 +72,7 @@ class MemoryIndex:
     def vector(self, query: str, limit: int = 50) -> list[ChunkHit]:
         if self.embedder is None or not self.chunks:
             return []
-        q = self.embedder.embed_query(query)
+        q = self.embedder.embed_query(respell_for_vectors(query, self._postings))
         scored = [
             (_cosine(q, chunk.vector), chunk) for chunk in self.chunks if chunk.vector is not None
         ]

@@ -7,6 +7,7 @@ variant, and a paired permutation test of hybrid vs keyword.
 Examples:
     uv run --group eval python eval/run_eval.py --embedder hash
     uv run --group eval python eval/run_eval.py --finglish --embedder none --embedder hash
+    uv run --group eval python eval/run_eval.py --finglish --english --embedder none --embedder hash
     uv run --group eval python eval/run_eval.py --embedder local:intfloat/multilingual-e5-small
 """
 
@@ -175,6 +176,9 @@ def main() -> None:
     parser.add_argument("--embedder", action="append", help="none | hash | local:<model>")
     parser.add_argument("--out", type=Path, default=HERE / "results" / "latest.json")
     parser.add_argument("--finglish", action="store_true", help="include the Finglish query set")
+    parser.add_argument(
+        "--english", action="store_true", help="include the English (cross-lingual) query set"
+    )
     parser.add_argument("--vector-weight", type=float, default=1.0)
     parser.add_argument("--vector-margin", type=float, default=None)
     args = parser.parse_args()
@@ -184,6 +188,8 @@ def main() -> None:
     queries = load_jsonl(DATA / "queries.jsonl")
     if args.finglish:
         queries.extend(load_jsonl(DATA / "finglish.jsonl"))
+    if args.english:
+        queries.extend(load_jsonl(DATA / "english.jsonl"))
     report: dict[str, Any] = {
         "benchmark": "ganjeh-fa-retrieval v1",
         "documents": len(corpus),
