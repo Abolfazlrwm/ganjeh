@@ -9,8 +9,8 @@ from __future__ import annotations
 import math
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
 
-from ganjeh_core.providers.embeddings import EmbeddingProvider
 from ganjeh_core.search.chunking import chunk_text
 from ganjeh_core.search.finglish import keyword_query_terms, respell_for_vectors
 from ganjeh_core.search.scoring import (
@@ -22,6 +22,9 @@ from ganjeh_core.search.scoring import (
     within_margin,
 )
 from ganjeh_core.text import term_frequencies
+
+if TYPE_CHECKING:
+    from ganjeh_core.providers.embeddings import EmbeddingProvider
 
 
 @dataclass
