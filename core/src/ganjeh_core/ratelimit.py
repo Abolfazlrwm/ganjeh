@@ -53,6 +53,18 @@ return {allowed, tostring(tokens), tostring(retry_after_ms)}
 """
 
 
+_RESERVE_DAY = """
+local used = tonumber(redis.call('GET', KEYS[1]) or '0')
+local limit = tonumber(ARGV[1])
+local count = tonumber(ARGV[2])
+if used + count > limit then
+  return {0, math.max(0, limit - used)}
+end
+redis.call('SET', KEYS[1], used + count, 'EX', ARGV[3])
+return {1, limit - used - count}
+"""
+
+
 @dataclass(frozen=True)
 class Decision:
     allowed: bool
@@ -65,6 +77,7 @@ class RateLimiter:
         self._redis = redis
         self._prefix = prefix
         self._bucket = redis.register_script(BUCKET_SCRIPT)
+        self._reserve = redis.register_script(_RESERVE_DAY)
 
     async def take(
         self, key: str, *, capacity: float, refill_per_s: float, cost: float = 1.0
@@ -75,15 +88,15 @@ class RateLimiter:
         )
         return Decision(bool(int(allowed)), float(tokens), float(retry_ms) / 1000.0)
 
-    async def daily(self, key: str, limit: int, now: datetime | None = None) -> Decision:
-        """Fixed window that resets at midnight Tehran time."""
+    async def daily(
+        self, key: str, limit: int, now: datetime | None = None, *, count: int = 1
+    ) -> Decision:
+        """Reserve the entire batch or leave the current Tehran day's usage untouched."""
+        if count < 1:
+            raise ValueError("A reservation needs at least one item")
         local = (now or datetime.now(TEHRAN)).astimezone(TEHRAN)
         window = f"{self._prefix}:day:{local:%Y%m%d}:{key}"
         midnight = (local + timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
         ttl = max(1, math.ceil((midnight - local).total_seconds()))
-        async with self._redis.pipeline(transaction=True) as pipe:
-            pipe.incr(window)
-            pipe.expire(window, ttl + 60)
-            used, _ = await pipe.execute()
-        used = int(used)
-        return Decision(used <= limit, max(0, limit - used), 0.0 if used <= limit else float(ttl))
+        allowed, remaining = await self._reserve(keys=[window], args=[limit, count, ttl + 60])
+        return Decision(bool(int(allowed)), int(remaining), 0.0 if int(allowed) else float(ttl))

@@ -112,3 +112,14 @@ async def test_daily_quota_resets_per_tehran_day(redis: Redis) -> None:
     assert (await limiter.daily("u", 2, day1)).allowed
     assert not (await limiter.daily("u", 2, day1)).allowed
     assert (await limiter.daily("u", 2, day2)).allowed
+
+
+async def test_daily_reservation_is_all_or_nothing(redis: Redis) -> None:
+    limiter = RateLimiter(redis)
+    results = await asyncio.gather(*(limiter.daily("batch", 5, count=3) for _ in range(6)))
+    assert sum(decision.allowed for decision in results) == 1
+    assert {decision.remaining for decision in results} == {2}
+    assert (await limiter.daily("batch", 5, count=2)).allowed
+    assert not (await limiter.daily("batch", 5)).allowed
+    with pytest.raises(ValueError, match="at least one item"):
+        await limiter.daily("batch", 5, count=0)

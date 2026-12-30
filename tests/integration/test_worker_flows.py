@@ -389,9 +389,9 @@ async def test_import_telegram_export_and_enrichment(
     adapter = worker.adapters["telegram"]
     adapter.files["J1"] = json.dumps(export, ensure_ascii=False).encode()  # type: ignore[attr-defined]
     reply = await say(worker, msg(document=FileRef("J1", "result.json", "application/json")))
-    assert "📥 ۳ مورد" in reply
-    assert "🔗 ۱ لینک" in reply
-    assert "💳 ۱" in reply
+    assert "۳ مورد از آرشیو تلگرام وارد شد" in reply
+    assert "۱ لینک در صف بررسی" in reply
+    assert "۱ پیامک بانکی" in reply
     assert "#۱" in await say(worker, msg("/search آرایشگاه"))
     jobs = await worker.queue.receive("t", block_ms=100)
     assert [j.type for j in jobs] == ["enrich_link"]
@@ -619,3 +619,50 @@ async def test_browser_pairing_is_optional_and_revocable(worker: WorkerContext) 
     assert await owner(worker.redis, grant, "mcp") is None
     await say(worker, msg("/disconnect"))
     assert await owner(worker.redis, grant, "browser") is None
+
+
+async def test_import_charges_per_item_without_partial_acceptance(
+    worker: WorkerContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ganjeh_worker import handlers
+
+    adapter = worker.adapters["telegram"]
+    assert isinstance(adapter, FakeTelegram)
+    rows = [
+        {"type": "message", "date": "2026-12-01", "text": word}
+        for word in ("دفتر", "کتاب", "پیاده‌روی")
+    ]
+    document = FileRef("archive", "result.json", "application/json")
+    adapter.files["archive"] = json.dumps({"messages": rows}).encode()
+    worker.settings.daily_quota_items = 2
+    assert "۲ مورد مانده" in await say(worker, msg(document=document))
+    assert "هنوز چیزی" in await say(worker, msg("/recent"))
+    adapter.files["archive"] = json.dumps({"messages": rows[:2]}).encode()
+    assert "۲ مورد از آرشیو" in await say(worker, msg(document=document))
+    assert "سهمیه" in await say(worker, msg("یکی دیگر"))
+    monkeypatch.setattr(handlers, "MAX_IMPORT_MESSAGES", 1)
+    assert "بازه‌ی کوتاه‌تر" in await say(worker, msg(user=123, document=document))
+    assert "هنوز چیزی" in await say(worker, msg("/recent", user=123))
+
+
+async def test_direct_and_imported_links_respect_the_fetch_budget(
+    worker: WorkerContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from ganjeh_worker import pipeline
+
+    adapter = worker.adapters["telegram"]
+    assert isinstance(adapter, FakeTelegram)
+    extract = AsyncMock(return_value=links.Extracted(title="درس اول", text="کتاب سفر"))
+    monkeypatch.setattr(pipeline, "_extract_link", extract)
+    worker.settings.daily_quota_links = 1
+    await say(worker, msg("https://example.org/first"))
+    export = {
+        "messages": [{"type": "message", "date": "2026-12-01", "text": "https://example.org/next"}]
+    }
+    adapter.files["links"] = json.dumps(export).encode()
+    await say(worker, msg(document=FileRef("links", "result.json")))
+    (job,) = await worker.queue.receive("t", block_ms=100)
+    await run_job(worker, job)
+    assert "سهمیه‌ی خواندن لینک" in await say(worker, msg("https://example.org/third"))
+    assert "https://example.org/next" in await say(worker, msg("/recent"))
+    extract.assert_awaited_once()
