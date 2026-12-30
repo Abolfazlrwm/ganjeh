@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Changed
+- Add read-only shortcuts to `/help`. Describe the limits of imports, exports,
+  media and deletion in the bot. Revoke client grants after confirmed deletion.
 - The setup example uses multilingual-e5-base for new indexes. Existing
   installations with no model configured keep e5-small. Reindex before switching.
   See the [synthetic comparison](eval/README.md) and [migration notes](docs/adr/0007-embedding-model.md).

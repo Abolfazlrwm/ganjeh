@@ -12,6 +12,8 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 from itertools import islice
 
+from redis.exceptions import RedisError
+
 from ganjeh_bot.adapters import BotApiError, FileTooLarge
 from ganjeh_bot.models import FileRef, IncomingMessage
 from ganjeh_core.access import issue, revoke
@@ -55,7 +57,7 @@ async def handle_message(w: WorkerContext, msg: IncomingMessage) -> None:
             logger.error(
                 "message %s:%s failed (%s)", msg.platform, msg.update_id, type(exc).__name__
             )
-            reply = "متأسفم، در پردازش این پیام خطایی رخ داد. دوباره امتحان کن."
+            reply = "خطایی رخ داد. اول /recent را ببین. اگر پیام ذخیره نشده، دوباره بفرست."
     if reply:
         await adapter.send_text(msg.chat_id, reply, reply_to=msg.message_id)
 
@@ -73,13 +75,13 @@ async def _quota_check(w: WorkerContext, user: UserContext, msg: IncomingMessage
         return None
     burst = await w.limiter.take(f"u{user.id}", capacity=20, refill_per_s=0.2)
     if not burst.allowed:
-        return f"کمی آهسته‌تر 🙂 {num(int(burst.retry_after_s) + 1)} ثانیه‌ی دیگر دوباره بفرست."
+        return f"{num(int(burst.retry_after_s) + 1)} ثانیه صبر کن و دوباره بفرست."
     if (
         msg.command == "ask"
         and s.daily_quota_asks is not None
         and not (await w.limiter.daily(f"u{user.id}:ask", s.daily_quota_asks)).allowed
     ):
-        return f"سهمیه‌ی امروزِ /ask در نسخه‌ی دمو ({num(s.daily_quota_asks)}) تمام شد. فردا دوباره امتحان کن یا گنجه را روی سرور خودت اجرا کن."
+        return "سهمیه‌ی پرسش امروز تمام شد. از /search استفاده کن یا فردا دوباره بپرس."
     media = msg.document is not None or msg.voice is not None or msg.photo is not None
     is_save = (
         msg.callback_id is None
@@ -98,6 +100,9 @@ async def _quota_check(w: WorkerContext, user: UserContext, msg: IncomingMessage
 
 async def dispatch(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str | None:
     if msg.callback_id is not None:
+        action, _, command = msg.callback_data.partition(":")
+        if action == "show" and command in {"recent", "tags", "reminders", "spent"}:
+            return await COMMANDS[command](w, user, msg)
         return await on_button(w, user, msg.callback_data)
     if msg.command is not None:
         handler = COMMANDS.get(msg.command)
@@ -122,8 +127,9 @@ async def dispatch(w: WorkerContext, user: UserContext, msg: IncomingMessage) ->
         return await on_reminder(w, user, text)
     if (tx := parse_bank_sms(text, msg.forward_date or msg.date)) is not None:
         view = await pipeline.save_transaction(w, user, text, tx, msg.platform)
-        sign = "🔻 برداشت" if tx.direction == "out" else "🔺 واریز"
-        return replies.saved(view, f"{sign} {format_toman(tx.amount_rial)} · {tx.bank_name or ''}")
+        sign = "برداشت" if tx.direction == "out" else "واریز"
+        bank = f" · {tx.bank_name}" if tx.bank_name else ""
+        return replies.saved(view, f"{sign} {format_toman(tx.amount_rial)}{bank}")
     if urls := find_urls(text):
         note = text.replace(urls[0], "").strip()
         view = await pipeline.save_link(w, user, urls[0], note, msg.platform)
@@ -164,10 +170,8 @@ async def on_document(w: WorkerContext, user: UserContext, msg: IncomingMessage)
         return replies.saved(view, note or "")
     if msg.text:
         view = await pipeline.save_text(w, user, normalize(msg.text), msg.platform)
-        return replies.saved(
-            view, "از این فایل فقط توضیحش ذخیره شد؛ فعلاً PDF و JSON پشتیبانی می‌شوند."
-        )
-    return "فعلاً فایل PDF و خروجی JSON تلگرام را پشتیبانی می‌کنم."
+        return replies.saved(view, "فقط توضیح ذخیره شد. برای جست‌وجو در متن فایل، نسخه‌ی PDF بفرست.")
+    return "این فایل را نمی‌توانم بخوانم. متنش را بنویس یا نسخه‌ی PDF بفرست."
 
 
 async def on_import(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
@@ -207,7 +211,7 @@ async def on_import(w: WorkerContext, user: UserContext, msg: IncomingMessage) -
 async def on_reminder(w: WorkerContext, user: UserContext, text: str) -> str:
     request = parse_reminder(text, datetime.now(TEHRAN))
     if request is None:
-        return "زمانش را متوجه نشدم. مثلاً: «فردا ساعت ۹ یادم بنداز …» یا «۵ دی یادم بنداز …» یا «۲ ساعت دیگه یادم بنداز …»"
+        return "زمان را متوجه نشدم. مثلاً بنویس «فردا ساعت ۹ یادم بنداز دارو»."
     if request.due_at <= datetime.now(UTC):
         return "این زمان گذشته است؛ یک زمان در آینده بگو."
     async with transaction(w.sessions) as session:
@@ -215,7 +219,7 @@ async def on_reminder(w: WorkerContext, user: UserContext, text: str) -> str:
             session, user, request.due_at, request.text, recurrence=request.recurrence
         )
     repeat = (
-        f"\n🔁 {describe_recurrence(request.recurrence, explain_skips=True)}"
+        f"\nتکرار: {describe_recurrence(request.recurrence, explain_skips=True)}"
         if request.recurrence
         else ""
     )
@@ -225,11 +229,16 @@ async def on_reminder(w: WorkerContext, user: UserContext, text: str) -> str:
     )
 
 
-# ------------------------------------------------------------------ commands
-
-
-async def cmd_help(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
-    return replies.HELP
+async def cmd_help(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> None:
+    await w.adapters[msg.platform].send_text(
+        msg.chat_id,
+        replies.HELP,
+        reply_to=msg.message_id,
+        keyboard=[
+            [("آخرین‌ها", "show:recent"), ("برچسب‌ها", "show:tags")],
+            [("یادآورها", "show:reminders"), ("خرج ماه", "show:spent")],
+        ],
+    )
 
 
 async def search_reply(
@@ -237,14 +246,14 @@ async def search_reply(
 ) -> str:
     query = query.strip()
     if not query:
-        return "بعد از /search عبارت جستجو را بنویس. مثلاً: /search قسط وام"
+        return "بعد از /search عبارت جست‌وجو را بنویس. مثلاً: /search قسط وام"
     async with w.sessions() as session:
         hits = await w.search.search(session, user, query, limit=5, tag=tag)
         items = await w.store.get_items(session, user, [h.item_id for h in hits])
         chunks = await w.search.chunk_texts(session, user, [h.chunk_id for h in hits])
     if not hits:
-        return "چیزی پیدا نکردم 🤷"
-    lines = [f"🔎 نتایج «{snippet(query, 40)}»:"]
+        return "چیزی پیدا نکردم. یک کلمه‌ی دیگر امتحان کن یا /recent را ببین."
+    lines = [f"نتایج «{snippet(query, 40)}»:"]
     for index, hit in enumerate(hits, start=1):
         if (item := items.get(hit.item_id)) is not None:
             lines.append(replies.item_line(index, item, chunks.get(hit.chunk_id)))
@@ -289,9 +298,9 @@ async def cmd_recent(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
         items = await w.store.recent_items(session, user, limit=8)
         counts = await w.store.count_by_kind(session, user)
     if not items:
-        return "هنوز چیزی ذخیره نکرده‌ای. هر چیزی بفرستی نگه می‌دارم!"
+        return "هنوز چیزی ذخیره نکرده‌ای. برای شروع یک یادداشت بفرست."
     total = sum(counts.values())
-    lines = [f"🗂️ {num(total)} مورد در گنجه‌ی تو. آخرین‌ها:"]
+    lines = [f"آخرین‌ها از {num(total)} مورد:"]
     lines += [replies.item_line(i, item) for i, item in enumerate(items, start=1)]
     return "\n\n".join(lines)
 
@@ -310,12 +319,12 @@ async def cmd_tag(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> 
         async with transaction(w.sessions) as session:
             tags = await w.store.add_tags(session, user, item_id, parts[1:])
         if not tags:
-            return f"مورد {replies.item_ref(item_id)} پیدا نشد."
-        return f"🏷️ برچسب‌های {replies.item_ref(item_id)}: " + " ".join(f"#{t}" for t in tags)
+            return f"مورد {replies.item_ref(item_id)} پیدا نشد. شماره را در /recent ببین."
+        return f"برچسب‌های {replies.item_ref(item_id)}: " + " ".join(f"#{t}" for t in tags)
     async with w.sessions() as session:
         items = await w.store.items_with_tag(session, user, parts[0], limit=10)
     if not items:
-        return f"چیزی با برچسب #{fold(parts[0]).lstrip('#')} پیدا نکردم."
+        return f"چیزی با برچسب #{fold(parts[0]).lstrip('#')} پیدا نکردم. /tags را ببین."
     return "\n\n".join(replies.item_line(i, item) for i, item in enumerate(items, start=1))
 
 
@@ -353,7 +362,7 @@ def _month_from_args(args: str) -> tuple[int, int] | None:
 async def cmd_spent(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
     month = _month_from_args(msg.args)
     if month is None:
-        return "ماه را نشناختم. مثال: /spent یا /spent آذر یا /spent 1405/9"
+        return "ماه را نشناختم. مثلاً بنویس /spent آذر یا /spent ۱۴۰۵/۹"
     year, month_no = month
     start, end = month_bounds(year, month_no)
     async with w.sessions() as session:
@@ -366,9 +375,9 @@ async def cmd_spent(w: WorkerContext, user: UserContext, msg: IncomingMessage) -
     spent = sum(int(r["amount_rial"]) for r in out)
     earned = sum(int(r["amount_rial"]) for r in income)
     lines = [
-        f"💳 خلاصه‌ی {title}",
-        f"🔻 خرج: {format_toman(spent)} ({num(len(out))} تراکنش)",
-        f"🔺 واریز: {format_toman(earned)} ({num(len(income))} تراکنش)",
+        f"گزارش {title}",
+        f"خرج: {format_toman(spent)} ({num(len(out))} تراکنش)",
+        f"واریز: {format_toman(earned)} ({num(len(income))} تراکنش)",
     ]
     biggest = sorted(out, key=lambda r: -int(r["amount_rial"]))[:3]
     if biggest:
@@ -384,10 +393,10 @@ async def cmd_reminders(w: WorkerContext, user: UserContext, msg: IncomingMessag
         pending = await w.store.pending_reminders(session, user)
     if not pending:
         return "یادآور فعالی نداری. مثال: «فردا ساعت ۸ یادم بنداز دارو»"
-    lines = ["⏰ یادآورهای فعال:"]
+    lines = ["یادآورهای فعال:"]
     lines += [
         f"{num(r.id)}. {replies.when(r.due_at)}"
-        + (f" (🔁 {describe_recurrence(r.recurrence)})" if r.recurrence else "")
+        + (f" (تکرار: {describe_recurrence(r.recurrence)})" if r.recurrence else "")
         + f" — {snippet(r.text, 80)}"
         for r in pending
     ]
@@ -401,7 +410,7 @@ async def cmd_cancel(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
         return "شماره‌ی یادآور را بنویس: /cancel ۱۲"
     async with transaction(w.sessions) as session:
         done = await w.store.cancel_reminder(session, user, reminder_id)
-    return "✅ لغو شد." if done else "یادآور فعالی با این شماره پیدا نشد."
+    return "لغو شد." if done else "یادآور فعالی با این شماره پیدا نشد. /reminders را ببین."
 
 
 async def cmd_delete(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
@@ -410,7 +419,7 @@ async def cmd_delete(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
         return "شماره‌ی مورد را بنویس: /delete ۱۲"
     async with transaction(w.sessions) as session:
         done = await w.store.delete_item(session, user, item_id)
-    return "🗑️ حذف شد." if done else "موردی با این شماره پیدا نشد."
+    return "حذف شد." if done else "موردی با این شماره پیدا نشد. /recent را ببین."
 
 
 async def cmd_import(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
@@ -459,7 +468,7 @@ async def cmd_export(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
     async with w.sessions() as session:
         dump = await w.store.export(session, user)
     data = json.dumps(dump, ensure_ascii=False, indent=2).encode("utf-8")
-    caption = f"📦 خروجی کامل گنجه: {num(len(dump['items']))} مورد"
+    caption = f"خروجی متنی گنجه: {num(len(dump['items']))} مورد، بدون فایل‌های اصلی. این فایل را خصوصی نگه دار."
     await w.adapters[msg.platform].send_document(msg.chat_id, "ganjeh-export.json", data, caption)
 
 
@@ -503,6 +512,10 @@ async def on_button(w: WorkerContext, user: UserContext, data: str) -> str:
         return "حذف لغو شد."
     async with transaction(w.sessions) as session:
         count = await w.store.delete_all(session, user)
+    try:
+        await revoke(w.redis, user.id)
+    except RedisError:
+        logger.warning("client cleanup failed for deleted archive %s", user.id)
     return (
         f"آرشیو ({num(count)} مورد) و کلیدت از پایگاه داده‌ی جاری حذف شدند. "
         "نسخه‌های پشتیبان قبلی و تاریخچه‌ی پیام‌رسان پاک نشدند."
