@@ -158,7 +158,7 @@ async def save_voice(
     item_id = await create(w, user, kind=ItemKind.VOICE, source=source, file_ref=file.file_id)
     if w.stt is None:
         view = await finalize(w, user, item_id, kind=ItemKind.VOICE, body=caption, error="stt_off")
-        return view, "تبدیل گفتار به متن روی این سرور فعال نیست؛ فقط خود ویس نگه داشته شد."
+        return view, "تبدیل صدا به متن فعال نیست. برای جست‌وجو، توضیح ویس را هم بفرست."
     try:
         audio = await _download(w, user.platform, file)
         transcript = await w.stt.transcribe(
@@ -168,13 +168,13 @@ async def save_voice(
         view = await finalize(
             w, user, item_id, kind=ItemKind.VOICE, body=caption, error="too_large"
         )
-        return view, "ویس بزرگ‌تر از سقف مجاز بود و به متن تبدیل نشد."
+        return view, "ویس بزرگ است. آن را در چند پیام کوتاه‌تر بفرست."
     except (TranscriptionError, BotApiError) as exc:
         logger.warning("voice item %s not transcribed: %s", item_id, exc)
         view = await finalize(
             w, user, item_id, kind=ItemKind.VOICE, body=caption, error="stt_failed"
         )
-        return view, "تبدیل ویس به متن ناموفق بود؛ ویس ذخیره شد."
+        return view, "صدا به متن تبدیل نشد. توضیحش را جداگانه بفرست."
     body = f"{caption}\n\n{transcript}".strip()
     summary = await summarize(transcript, w.llm) if len(transcript) > 400 else None
     view = await finalize(w, user, item_id, kind=ItemKind.VOICE, body=body, summary=summary)

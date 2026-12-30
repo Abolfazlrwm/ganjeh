@@ -38,5 +38,5 @@ async def test_reminders_listing_marks_recurring_rules() -> None:
     reply = await dispatch(worker, user, message)
     assert reply is not None
     lines = reply.splitlines()
-    assert lines[1].startswith("۳. ") and lines[1].endswith("(🔁 هر شنبه) — مرور برنامه")
-    assert lines[2].startswith("۴. ") and "🔁" not in lines[2]
+    assert lines[1].startswith("۳. ") and lines[1].endswith("(تکرار: هر شنبه) — مرور برنامه")
+    assert lines[2].startswith("۴. ") and "تکرار:" not in lines[2]

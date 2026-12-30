@@ -17,15 +17,18 @@ from ganjeh_core.queue import JobQueue
 
 COMMANDS: list[tuple[str, str]] = [
     ("start", "شروع و راهنما"),
-    ("search", "جستجو در آرشیو"),
+    ("search", "جست‌وجو در آرشیو"),
     ("ask", "پرسش از آرشیو با ارجاع به منبع"),
     ("recent", "آخرین موارد ذخیره‌شده"),
     ("tag", "برچسب زدن یا فهرست یک برچسب"),
     ("tags", "فهرست برچسب‌ها و تعداد موارد"),
     ("spent", "جمع خرج ماه جلالی"),
     ("reminders", "یادآورهای فعال"),
-    ("export", "دریافت کل داده‌ها (JSON)"),
-    ("delete_all", "حذف کامل داده‌ها"),
+    ("cancel", "لغو یادآور با شماره"),
+    ("import", "راهنمای واردکردن پیام‌های تلگرام"),
+    ("export", "خروجی متنی، بدون فایل‌های اصلی"),
+    ("delete", "حذف یک مورد با شماره"),
+    ("delete_all", "حذف از پایگاه داده‌ی فعلی پس از تأیید"),
     ("help", "راهنما"),
 ]
 
@@ -53,11 +56,20 @@ async def _setup(platforms: list[str]) -> None:
     settings = get_settings()
     if not settings.public_url:
         raise SystemExit("GANJEH_PUBLIC_URL is required to register webhooks")
+    commands = COMMANDS.copy()
+    if settings.web_access:
+        commands.append(("web", "ورود به وب‌اپ"))
+    if settings.browser_access:
+        commands.append(("browser", "اتصال افزونه‌ی مرورگر"))
+    if settings.client_access:
+        commands.append(("mcp", "دسترسی فقط‌خواندنی برای جست‌وجو"))
+    if settings.web_access or settings.browser_access or settings.client_access:
+        commands.append(("disconnect", "لغو دسترسی برنامه‌های متصل"))
     for platform, adapter in build_adapters(settings).items():
         if platform not in platforms:
             continue
         await adapter.set_webhook(settings.public_url)
-        await adapter.set_commands(COMMANDS)
+        await adapter.set_commands(commands)
         print(f"{platform}: webhook and commands registered")
         await adapter.aclose()
 

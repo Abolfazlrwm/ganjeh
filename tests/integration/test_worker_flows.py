@@ -20,6 +20,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from ganjeh_bot.adapters import BaleAdapter, BotApiError, Keyboard, TelegramAdapter
 from ganjeh_bot.ingest import MESSAGE_JOB, ingest
 from ganjeh_bot.models import FileRef, IncomingMessage
+from ganjeh_core import access
 from ganjeh_core.config import Settings
 from ganjeh_core.crypto import MasterKey, encode_key, generate_key
 from ganjeh_core.db.session import transaction
@@ -157,7 +158,7 @@ async def say(w: WorkerContext, message: IncomingMessage) -> str:
 
 async def test_save_and_search_text(worker: WorkerContext) -> None:
     reply = await say(worker, msg("رمز وای‌فای کافه: ۸۸۷۷۶۶۵۵"))
-    assert reply.startswith("✅ یادداشت ذخیره شد #۱")
+    assert reply.startswith("یادداشت ذخیره شد #۱")
     found = await say(worker, msg("/search رمز وای فای"))
     assert "#۱" in found
     assert "۸۸۷۷۶۶۵۵" in found
@@ -186,7 +187,7 @@ async def test_link_is_fetched_summarized_and_tagged(
     )
     reply = await say(worker, msg("اینو بعدا بخونم https://blog.example.ir/docker"))
     assert "لینک ذخیره شد" in reply
-    assert "📌 آموزش داکر" in reply
+    assert "آموزش داکر" in reply
     assert "#لینک" in reply
     assert "#برنامه_نویسی" in reply
     assert "#۱" in await say(worker, msg("/search کانتینر"))
@@ -225,7 +226,7 @@ async def test_pdf_document(worker: WorkerContext) -> None:
 
 async def test_bank_sms_and_monthly_spending(worker: WorkerContext) -> None:
     reply = await say(worker, msg(SAMAN, forwarded=True))
-    assert "🔻 برداشت ۱۲۵٬۰۰۰ تومان" in reply
+    assert "برداشت ۱۲۵٬۰۰۰ تومان" in reply
     assert "#تراکنش" in reply
     spent = await say(worker, msg("/spent 1405/9"))
     assert "خرج: ۱۲۵٬۰۰۰ تومان" in spent
@@ -260,7 +261,7 @@ async def test_reminder_is_scheduled_and_delivered(worker: WorkerContext) -> Non
     assert "به بانک زنگ بزنم" in await say(worker, msg("/reminders"))
     assert await deliver_due_reminders(worker, datetime.now(UTC)) == 0
     assert await deliver_due_reminders(worker, datetime.now(UTC) + timedelta(hours=3)) == 1
-    assert worker.adapters["telegram"].sent[-1][1].startswith("⏰ یادآوری:")  # type: ignore[attr-defined]
+    assert worker.adapters["telegram"].sent[-1][1].startswith("یادآوری:")  # type: ignore[attr-defined]
     assert "یادآور فعالی نداری" in await say(worker, msg("/reminders"))
     assert "متوجه نشدم" in await say(worker, msg("یادم بنداز یه کاری"))
 
@@ -271,8 +272,8 @@ async def test_recurring_reminder_is_delivered_once_and_can_be_cancelled(
     message = msg("هر شنبه ساعت ۹ صبح یادم بنداز مرور برنامه")
     reply = await say(worker, message)
     assert reply.startswith("⏰ یادآور ۱ تنظیم شد")
-    assert "🔁 هر شنبه" in reply
-    assert "(🔁 هر شنبه) — مرور برنامه" in await say(worker, msg("/reminders"))
+    assert "تکرار: هر شنبه" in reply
+    assert "(تکرار: هر شنبه) — مرور برنامه" in await say(worker, msg("/reminders"))
     async with transaction(worker.sessions) as session:
         user = await worker.store.get_or_create_user(
             session, message.platform, message.user_id, message.chat_id
@@ -442,7 +443,9 @@ async def test_delete_confirmation_is_private_and_single_use(
     await say(worker, msg("/delete_all", platform))
     current = adapter.keyboards[-1][0][1][1]
     assert "فعال نیست" in await click(stale)
+    grant = await access.issue(worker.redis, owner.id, "web", ttl=60)
     assert "پشتیبان قبلی" in await click(current)
+    assert await access.owner(worker.redis, grant, "web") is None
     assert "فعال نیست" in await click(current)
     assert "هنوز چیزی" in await say(worker, msg("/recent", platform))
 
@@ -538,21 +541,17 @@ async def test_unknown_command_and_photo_without_caption(worker: WorkerContext) 
 
 
 async def test_mcp_access_is_optional_and_revocable(worker: WorkerContext) -> None:
-    from ganjeh_core.access import owner
-
     assert "فعال نیست" in await say(worker, msg("/mcp"))
     worker.settings.client_access = True
     worker.settings.public_url = "https://test.invalid"
     response = await say(worker, msg("/mcp"))
     grant = response.splitlines()[-1]
-    assert await owner(worker.redis, grant, "mcp") is not None
+    assert await access.owner(worker.redis, grant, "mcp") is not None
     await say(worker, msg("/disconnect"))
-    assert await owner(worker.redis, grant, "mcp") is None
+    assert await access.owner(worker.redis, grant, "mcp") is None
 
 
 async def test_web_link_is_optional_and_expires_on_disconnect(worker: WorkerContext) -> None:
-    from ganjeh_core.access import owner
-
     assert "فعال نیست" in await say(worker, msg("/web"))
     worker.settings.web_access = True
     worker.settings.public_url = "https://test.invalid/"
@@ -560,9 +559,9 @@ async def test_web_link_is_optional_and_expires_on_disconnect(worker: WorkerCont
     link = response.splitlines()[-1]
     assert link.startswith("https://test.invalid/app/#")
     grant = link.split("#")[1]
-    assert await owner(worker.redis, grant, "login") is not None
+    assert await access.owner(worker.redis, grant, "login") is not None
     await say(worker, msg("/disconnect"))
-    assert await owner(worker.redis, grant, "login") is None
+    assert await access.owner(worker.redis, grant, "login") is None
 
 
 @respx.mock
@@ -608,17 +607,15 @@ async def test_ocr_failure_does_not_invent_an_empty_item(worker: WorkerContext) 
 
 
 async def test_browser_pairing_is_optional_and_revocable(worker: WorkerContext) -> None:
-    from ganjeh_core.access import owner
-
     assert "فعال نیست" in await say(worker, msg("/browser"))
     worker.settings.browser_access = True
     worker.settings.public_url = "https://test.invalid"
     response = await say(worker, msg("/browser"))
     grant = response.splitlines()[-1]
-    assert await owner(worker.redis, grant, "browser") is not None
-    assert await owner(worker.redis, grant, "mcp") is None
+    assert await access.owner(worker.redis, grant, "browser") is not None
+    assert await access.owner(worker.redis, grant, "mcp") is None
     await say(worker, msg("/disconnect"))
-    assert await owner(worker.redis, grant, "browser") is None
+    assert await access.owner(worker.redis, grant, "browser") is None
 
 
 async def test_import_charges_per_item_without_partial_acceptance(
@@ -666,3 +663,29 @@ async def test_direct_and_imported_links_respect_the_fetch_budget(
     assert "سهمیه‌ی خواندن لینک" in await say(worker, msg("https://example.org/third"))
     assert "https://example.org/next" in await say(worker, msg("/recent"))
     extract.assert_awaited_once()
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+async def test_help_shortcuts_only_read_the_current_archive(
+    worker: WorkerContext, platform: str
+) -> None:
+    adapter = worker.adapters[platform]
+    assert isinstance(adapter, Recorder)
+    await say(worker, msg("داروی امروز #دارو", platform))
+    reply = await say(worker, msg("/help", platform))
+    assert "بدون فایل‌های اصلی" in reply
+    actions = [code for row in adapter.keyboards[-1] for _, code in row]
+    assert actions == ["show:recent", "show:tags", "show:reminders", "show:spent"]
+
+    async def click(data: str, user: int = 100) -> str:
+        return await say(
+            worker, msg(platform=platform, callback_id="nav", callback_data=data, user=user)
+        )
+
+    assert "داروی امروز" in await click(actions[0])
+    assert "هنوز چیزی" in await click(actions[0], user=101)
+    assert "#دارو" in await click(actions[1])
+    assert "یادآور فعالی نداری" in await click(actions[2])
+    assert "تراکنشی ثبت نشده" in await click(actions[3])
+    assert "معتبر نیست" in await click("show:delete_all")
+    assert "داروی امروز" in await click(actions[0])

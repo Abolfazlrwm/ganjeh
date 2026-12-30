@@ -1,4 +1,4 @@
-"""Persian reply texts and formatting helpers (one place to review the bot's voice)."""
+"""Persian bot replies."""
 
 from __future__ import annotations
 
@@ -11,42 +11,41 @@ from ganjeh_core.text import snippet, to_persian_digits
 KIND_LABEL = {
     "text": "یادداشت",
     "link": "لینک",
-    "voice": "ویس",
-    "pdf": "PDF",
+    "voice": "اطلاعات ویس",
+    "pdf": "اطلاعات PDF",
     "photo": "متن عکس",
     "transaction": "تراکنش",
 }
 
-HELP = """سلام! من «گنجه» هستم؛ حافظه‌ی دوم تو 🗂️
+HELP = """گنجه، آرشیو شخصی تو در همین پیام‌رسان است.
 
-هر چیزی بفرستی نگه می‌دارم و بعداً به فارسی پیدایش می‌کنم:
-• متن و یادداشت
-• لینک (صفحه را می‌خوانم و خلاصه می‌کنم)
-• ویس (به متن تبدیل می‌کنم، اگر روی سرور فعال باشد)
-• فایل PDF
-• پیامک بانکی فورواردشده ← تراکنش
-• «۵ دی ساعت ۱۰ یادم بنداز قسط وام» ← یادآور
+یک یادداشت یا لینک بفرست. برای پیدا کردنش بنویس «؟قسط وام».
+برای یادآور بنویس «فردا ساعت ۹ یادم بنداز دارو».
 
-دستورها:
-/search عبارت — جستجو (یا پیام را با «؟» شروع کن)
-/ask پرسش — پرسش از آرشیو با ارجاع به منبع
+/search عبارت — جست‌وجو
+/ask پرسش — پاسخ یا بخش‌های مرتبط با منبع
 /recent — آخرین موارد
-/tag شماره برچسب — برچسب زدن؛ /tag برچسب — فهرست
+/tag شماره برچسب — افزودن برچسب؛ /tag سفر — دیدن موارد سفر
 /tags — فهرست برچسب‌ها و تعداد موارد هرکدام
-/spent — جمع خرج ماه جاری (یا: /spent آذر)
-/reminders — یادآورهای فعال؛ /cancel شماره — لغو
+/spent آذر — گزارش پیامک‌های بانکی ثبت‌شده
+/reminders — یادآورها؛ /cancel شماره — لغو
+/import — راهنمای واردکردن پیام‌های ذخیره‌شده‌ی تلگرام
+/export — خروجی متنی آرشیو، بدون فایل‌های اصلی
 /delete شماره — حذف یک مورد
-/import — واردکردن خروجی JSON «Saved Messages» تلگرام
-/export — دریافت کل داده‌ها
-/delete_all — حذف کامل داده‌ها
+/delete_all — حذف از پایگاه داده‌ی فعلی پس از تأیید
 
-🔒 محتوای تو رمزنگاری‌شده ذخیره می‌شود و فقط برای خودت قابل جستجوست."""
+در صورت فعال بودن روی سرور:
+/web — ورود به وب‌اپ؛ /browser — اتصال افزونه؛ /mcp — دسترسی خواندنی
+/disconnect — لغو دسترسی برنامه‌های متصل
+
+لینک‌ها برای خواندن صفحه باز می‌شوند. پردازش صدا، تصویر و متن به تنظیمات سرور بستگی دارد."""
 
 IMPORT_HELP = """برای آوردن آرشیو قبلی «Saved Messages» تلگرام:
 ۱. در Telegram Desktop وارد Saved Messages شو.
 ۲. منوی ⋮ ← Export chat history.
 ۳. رسانه‌ها را خاموش کن و قالب را «Machine-readable JSON» بگذار.
-۴. فایل result.json را همین‌جا بفرست (حداکثر ۲۰ مگابایت)."""
+۴. خروجی متنی را بررسی کن و فایل JSON را همین‌جا بفرست.
+متن و نام فایل‌ها وارد می‌شود، نه خود رسانه‌ها. لینک‌ها ممکن است باز شوند."""
 
 
 def num(value: object) -> str:
@@ -59,11 +58,11 @@ def item_ref(item_id: int) -> str:
 
 def saved(item: ItemView, extra: str = "") -> str:
     tags = " ".join(f"#{t}" for t in item.tags)
-    lines = [f"✅ {KIND_LABEL.get(item.kind, 'مورد')} ذخیره شد {item_ref(item.id)}"]
+    lines = [f"{KIND_LABEL.get(item.kind, 'مورد')} ذخیره شد {item_ref(item.id)}"]
     if item.title:
-        lines.append(f"📌 {snippet(item.title, 90)}")
+        lines.append(snippet(item.title, 90))
     if item.summary:
-        lines.append(f"📝 {item.summary}")
+        lines.append(item.summary)
     if extra:
         lines.append(extra)
     if tags:
@@ -88,4 +87,4 @@ def when(moment: datetime) -> str:
 
 
 def snippet_reminder(text: str) -> str:
-    return f"⏰ یادآوری:\n{text}"
+    return f"یادآوری:\n{text}"
