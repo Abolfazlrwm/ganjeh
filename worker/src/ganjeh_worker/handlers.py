@@ -12,7 +12,7 @@ from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
 
 from ganjeh_bot.adapters import BotApiError
-from ganjeh_bot.models import IncomingMessage
+from ganjeh_bot.models import FileRef, IncomingMessage
 from ganjeh_core.access import issue, revoke
 from ganjeh_core.answer import answer, sources_for
 from ganjeh_core.db.session import transaction
@@ -98,9 +98,11 @@ async def dispatch(w: WorkerContext, user: UserContext, msg: IncomingMessage) ->
         view, note = await pipeline.save_voice(w, user, msg.voice, msg.text, msg.platform)
         return replies.saved(view, note or "")
     text = normalize(msg.text)
+    if msg.photo is not None and w.settings.ocr_base_url:
+        return await photo_reply(w, user, msg.photo, text, w.settings.ocr_base_url)
     if not text:
         if msg.photo is not None:
-            return "عکس بدون توضیح فعلاً قابل جستجو نیست (OCR فارسی در نقشه‌ی راه است). یک توضیح (caption) کنارش بنویس تا ذخیره شود."
+            return "خواندن متن عکس (OCR) فعال نیست. عکس را با توضیح بفرست تا توضیحش ذخیره شود."
         return None
     if text.startswith(SEARCH_PREFIXES):
         return await search_reply(w, user, text.lstrip("؟? "))
@@ -117,8 +119,17 @@ async def dispatch(w: WorkerContext, user: UserContext, msg: IncomingMessage) ->
         return replies.saved(view, extra)
     view = await pipeline.save_text(w, user, text, msg.platform)
     if msg.photo is not None:
-        return replies.saved(view, "متن کنار عکس ذخیره شد (خود تصویر هنوز پردازش نمی‌شود).")
+        return replies.saved(
+            view, "فقط توضیح عکس ذخیره شد. برای جست‌وجوی متن تصویر، آن را جداگانه بفرست."
+        )
     return replies.saved(view)
+
+
+async def photo_reply(
+    w: WorkerContext, user: UserContext, file: FileRef, caption: str, url: str
+) -> str:
+    item, note = await pipeline.save_photo(w, user, file, caption, url)
+    return replies.saved(item, note) if item else note
 
 
 async def on_document(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
@@ -126,6 +137,10 @@ async def on_document(w: WorkerContext, user: UserContext, msg: IncomingMessage)
     assert doc is not None
     name = (doc.file_name or "").lower()
     mime = doc.mime_type or ""
+    if w.settings.ocr_base_url and (
+        mime in {"image/jpeg", "image/png"} or name.endswith((".jpg", ".jpeg", ".png"))
+    ):
+        return await photo_reply(w, user, doc, msg.text, w.settings.ocr_base_url)
     if mime == "application/pdf" or name.endswith(".pdf"):
         view, note = await pipeline.save_pdf(w, user, doc, msg.text, msg.platform)
         return replies.saved(view, note or "")

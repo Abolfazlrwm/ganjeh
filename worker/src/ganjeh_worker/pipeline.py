@@ -22,6 +22,7 @@ from ganjeh_core.processing.pdf import PdfError, extract_pdf
 from ganjeh_core.processing.summarize import summarize
 from ganjeh_core.processing.tagging import auto_tags
 from ganjeh_core.processing.telegram_export import ImportedMessage
+from ganjeh_core.providers.ocr import OcrError, recognize
 from ganjeh_core.providers.stt import TranscriptionError
 from ganjeh_core.search.chunking import index_text
 from ganjeh_core.store import ItemView, UserContext
@@ -175,12 +176,49 @@ async def save_voice(
     return view, None
 
 
+async def _ocr(url: str, data: bytes) -> tuple[str, str | None]:
+    try:
+        text, truncated = await recognize(url, data)
+    except OcrError:
+        return "", "خواندن تصویر انجام نشد. دوباره امتحان کن یا متن را بفرست."
+    if not text:
+        return "", "متنی پیدا نشد. تصویر واضح‌تری بفرست یا متن را بنویس."
+    if truncated:
+        return text, "فقط بخشی از متن خوانده شد. برای ادامه، فایل را به بخش‌های کوچک‌تر تقسیم کن."
+    return text, None
+
+
+async def save_photo(
+    w: WorkerContext, user: UserContext, file: FileRef, caption: str, url: str
+) -> tuple[ItemView | None, str]:
+    note: str | None
+    try:
+        data = await _download(w, user.platform, file)
+    except FileTooLarge:
+        text, note = "", "عکس بزرگ است. نسخه‌ی کم‌حجم‌تر را بفرست."
+    except BotApiError:
+        text, note = "", "عکس دریافت نشد. دوباره بفرست."
+    else:
+        text, note = await _ocr(url, data)
+    if not text:
+        saved = await save_text(w, user, caption, user.platform) if caption else None
+        return saved, note or "متن عکس را بنویس."
+    item_id = await create(
+        w, user, kind=ItemKind.PHOTO, source=user.platform, file_ref=file.file_id
+    )
+    view = await finalize(
+        w, user, item_id, kind=ItemKind.PHOTO, body=f"{caption}\n\n{text}".strip()
+    )
+    return view, note or "متن عکس را بررسی کن؛ ممکن است بعضی واژه‌ها درست خوانده نشده باشند."
+
+
 async def save_pdf(
     w: WorkerContext, user: UserContext, file: FileRef, caption: str, source: str
 ) -> tuple[ItemView, str | None]:
     item_id = await create(w, user, kind=ItemKind.PDF, source=source, file_ref=file.file_id)
     try:
-        extracted = extract_pdf(await _download(w, user.platform, file))
+        data = await _download(w, user.platform, file)
+        extracted = extract_pdf(data)
     except FileTooLarge:
         view = await finalize(
             w,
@@ -191,7 +229,7 @@ async def save_pdf(
             title=file.file_name,
             error="too_large",
         )
-        return view, "فایل بزرگ‌تر از سقف مجاز (۲۰ مگابایت) بود."
+        return view, "فایل بزرگ است. آن را به چند بخش کوچک‌تر تقسیم کن."
     except (PdfError, BotApiError) as exc:
         logger.info("pdf item %s unreadable: %s", item_id, type(exc).__name__)
         view = await finalize(
@@ -203,14 +241,16 @@ async def save_pdf(
             title=file.file_name,
             error="pdf_unreadable",
         )
-        return view, "متن PDF خوانده نشد (شاید رمزدار یا اسکن‌شده است)."
-    body = f"{caption}\n\n{extracted.text}".strip()
-    summary = await summarize(extracted.text, w.llm) if extracted.text else None
-    note = (
-        None
-        if extracted.text
-        else "این PDF متن قابل‌استخراج ندارد (احتمالاً اسکن‌شده؛ OCR در نقشه‌ی راه است)."
-    )
+        return view, "متن PDF خوانده نشد. نسخه‌ی سالم و بدون رمز را بفرست."
+    text = extracted.text
+    note = None
+    if not text:
+        if w.settings.ocr_base_url:
+            text, note = await _ocr(w.settings.ocr_base_url, data)
+        else:
+            note = "این PDF متن قابل‌استخراج ندارد. نسخه‌ی متنی یا توضیحش را بفرست."
+    body = f"{caption}\n\n{text}".strip()
+    summary = await summarize(text, w.llm) if text else None
     view = await finalize(
         w,
         user,

@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows
 - A failed reply no longer stops a worker from processing the next message.
 
 ### Added
+- Optional Persian OCR for uploaded photos and PDFs with no extractable text.
+  The [internal sidecar](docs/ocr.md) is off by default.
 - Optional web app for browsing, searching and editing an archive. Sign in with
   `/web` in a private bot chat. See [client setup](docs/clients.md).
 - Optional read-only MCP endpoint for `search` and `ask`. Pair with `/mcp`, revoke

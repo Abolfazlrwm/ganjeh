@@ -42,6 +42,7 @@ class ItemKind(StrEnum):
     LINK = "link"
     VOICE = "voice"
     PDF = "pdf"
+    PHOTO = "photo"
     TRANSACTION = "transaction"
 
 
