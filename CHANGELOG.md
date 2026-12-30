@@ -2,6 +2,20 @@
 
 ## [Unreleased]
 
+## [0.2.0]
+
+### Upgrading from 0.1.0
+
+Stop polling or pause webhook traffic, then stop the old worker. Back up
+PostgreSQL and keep a separate copy of the existing master key. Run the Compose
+migration service before starting the new worker. Migrations 0002 and 0003 add
+reminder recurrence and delivery state. Re-register Telegram webhooks for button
+callbacks.
+
+Keep the same embedding model on every process. If you change it, rebuild the
+entire index before resuming traffic. The web app, browser extension, MCP and
+OCR are off by default. OCR requires a separate service on the deployment host.
+
 ### Changed
 - Add read-only shortcuts to `/help`. Describe the limits of imports, exports,
   media and deletion in the bot. Revoke client grants after confirmed deletion.
@@ -80,5 +94,6 @@ First public release: the MVP of a Persian-first second brain for Telegram and B
 - CI: ruff, mypy --strict, 168 tests on PostgreSQL+pgvector and Redis, gitleaks,
   Docker compose smoke test; releases publish a GHCR image.
 
-[Unreleased]: https://github.com/Abolfazlrwm/ganjeh/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/Abolfazlrwm/ganjeh/commits/main/
+[0.2.0]: https://github.com/Abolfazlrwm/ganjeh/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/Abolfazlrwm/ganjeh/releases/tag/v0.1.0

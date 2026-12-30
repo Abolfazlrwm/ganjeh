@@ -4,7 +4,7 @@ build-backend = "hatchling.build"
 
 [project]
 name = "ganjeh-bot"
-version = "0.1.0"
+version = "0.2.0"
 description = "Messenger adapters (Telegram, Bale): updates in, replies out"
 requires-python = ">=3.12"
 license = "MIT"
