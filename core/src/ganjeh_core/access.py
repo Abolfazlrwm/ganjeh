@@ -23,7 +23,7 @@ async def owner(redis: Redis, grant: str, scope: str) -> int | None:
     if not number.isascii() or not number.isdigit() or len(number) > 19 or len(value) != 43:
         return None
     expected = await redis.get(f"ganjeh:grant:{number}:{scope}")
-    if expected is None or not secrets.compare_digest(expected, _digest(value)):
+    if not isinstance(expected, bytes) or not secrets.compare_digest(expected, _digest(value)):
         return None
     return int(number)
 
