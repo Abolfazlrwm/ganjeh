@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#086656">
+  <title>گنجه | آرشیو من</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="archive.css">
+  <script defer src="archive.js"></script>
+</head>
+<body>
+  <header>
+    <h1>گنجه <span>آرشیو من</span></h1>
+    <button id="logout" hidden>خروج</button>
+  </header>
+  <main>
+    <p role="status" id="status">برای ورود، در چت خصوصی ربات دستور <bdi>/web</bdi> را بفرست.</p>
+    <noscript>برای استفاده از آرشیو، جاوااسکریپت را فعال کن.</noscript>
+    <div id="archive" hidden>
+      <form id="filters" autocomplete="off">
+        <label>دنبال چه می‌گردی؟<input type="search" id="query" dir="auto" maxlength="500"></label>
+        <label>برچسب<input id="tag" dir="auto" maxlength="64" placeholder="مثلاً کتاب"></label>
+        <label>تاریخ شمسی (تهران)<input id="day" dir="ltr" maxlength="10" placeholder="۱۴۰۵/۰۹/۱۸"></label>
+        <button class="primary">جست‌وجو</button>
+        <button type="reset">پاک کردن فیلترها</button>
+      </form>
+      <ul id="items" aria-label="یادداشت‌ها"></ul>
+      <button id="more" hidden>نمایش موارد قدیمی‌تر</button>
+    </div>
+    <dialog id="detail" aria-labelledby="heading">
+      <form id="editor" autocomplete="off">
+        <div class="line"><h2 id="heading"></h2><button type="button" id="close">بستن</button></div>
+        <p id="url" dir="auto"></p>
+        <label>متن<textarea rows="8" id="body" maxlength="20000" dir="auto"></textarea></label>
+        <label>برچسب‌ها (با ویرگول جدا کن)<input id="tags" dir="auto"></label>
+        <p id="hint" role="status"></p>
+        <div class="line">
+          <button class="primary" id="save">ذخیره‌ی تغییرات</button>
+          <button type="button" class="danger" id="delete">حذف</button>
+        </div>
+      </form>
+    </dialog>
+  </main>
+</body>
+</html>

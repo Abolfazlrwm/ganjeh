@@ -548,3 +548,18 @@ async def test_mcp_access_is_optional_and_revocable(worker: WorkerContext) -> No
     assert await owner(worker.redis, grant, "mcp") is not None
     await say(worker, msg("/disconnect"))
     assert await owner(worker.redis, grant, "mcp") is None
+
+
+async def test_web_link_is_optional_and_expires_on_disconnect(worker: WorkerContext) -> None:
+    from ganjeh_core.access import owner
+
+    assert "فعال نیست" in await say(worker, msg("/web"))
+    worker.settings.web_access = True
+    worker.settings.public_url = "https://test.invalid/"
+    response = await say(worker, msg("/web"))
+    link = response.splitlines()[-1]
+    assert link.startswith("https://test.invalid/app/#")
+    grant = link.split("#")[1]
+    assert await owner(worker.redis, grant, "login") is not None
+    await say(worker, msg("/disconnect"))
+    assert await owner(worker.redis, grant, "login") is None

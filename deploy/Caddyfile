@@ -3,7 +3,7 @@
 {$GANJEH_DOMAIN} {
 	encode gzip
 	# Optional archive routes return 404 until enabled on the API.
-	@public path /webhook/* /healthz /readyz / /mcp
+	@public path /webhook/* /healthz /readyz / /mcp /app /app/* /v1/*
 	handle @public {
 		reverse_proxy api:8000
 	}

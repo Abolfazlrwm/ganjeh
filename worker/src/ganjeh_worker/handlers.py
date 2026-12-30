@@ -373,6 +373,17 @@ async def cmd_import(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
     return replies.IMPORT_HELP
 
 
+async def cmd_web(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
+    if not w.settings.web_access or not w.settings.public_url:
+        return "وب‌اپ روی این سرور فعال نیست. از /search استفاده کن."
+    grant = await issue(w.redis, user.id, "login", ttl=300)
+    return (
+        "این لینک یک‌بارمصرف تا ۵ دقیقه معتبر است. آن را برای کسی نفرست. "
+        "برای خروج از همه‌ی برنامه‌ها /disconnect را بفرست.\n"
+        f"{w.settings.public_url.rstrip('/')}/app/#{grant}"
+    )
+
+
 async def cmd_mcp(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
     if not w.settings.client_access or not w.settings.public_url:
         return "اتصال به برنامه‌های دیگر روی این سرور فعال نیست. از /search استفاده کن."
@@ -458,6 +469,7 @@ COMMANDS: dict[str, Handler] = {
     "delete": cmd_delete,
     "import": cmd_import,
     "export": cmd_export,
+    "web": cmd_web,
     "mcp": cmd_mcp,
     "disconnect": cmd_disconnect,
     "delete_all": cmd_delete_all,
