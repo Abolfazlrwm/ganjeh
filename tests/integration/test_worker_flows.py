@@ -277,6 +277,34 @@ async def test_recurring_reminder_is_delivered_once_and_can_be_cancelled(
     assert await deliver_due_reminders(worker, second) == 0
 
 
+@pytest.mark.parametrize("rule", [None, "daily:1"])
+async def test_failed_reminder_keeps_its_due_time_until_delivery(
+    worker: WorkerContext, monkeypatch: pytest.MonkeyPatch, rule: str | None
+) -> None:
+    due = datetime(2026, 12, 18, 8, tzinfo=UTC)
+    async with transaction(worker.sessions) as session:
+        user = await worker.store.get_or_create_user(session, "telegram", 100, 100)
+        reminder_id = await worker.store.add_reminder(session, user, due, "سفارش کتاب", rule)
+    with monkeypatch.context() as patch:
+        failed = AsyncMock(side_effect=BotApiError("sendMessage", 503, "unavailable"))
+        patch.setattr(worker.adapters["telegram"], "send_text", failed)
+        assert await deliver_due_reminders(worker, due) == 0
+        assert await deliver_due_reminders(worker, due + timedelta(minutes=1)) == 0
+        failed.assert_awaited_once()
+    async with worker.sessions() as session:
+        (pending,) = await worker.store.pending_reminders(session, user)
+        assert pending.id == reminder_id
+        assert pending.due_at == due
+    retry = due + timedelta(minutes=2)
+    delivered = await asyncio.gather(
+        deliver_due_reminders(worker, retry), deliver_due_reminders(worker, retry)
+    )
+    assert sum(delivered) == 1
+    async with worker.sessions() as session:
+        remaining = await worker.store.pending_reminders(session, user)
+        assert [r.due_at for r in remaining] == ([due + timedelta(days=1)] if rule else [])
+
+
 async def test_ask_with_and_without_llm(worker: WorkerContext) -> None:
     await say(worker, msg("رمز وای‌فای کافه: ۸۸۷۷۶۶۵۵"))
     await say(worker, msg("لیست خرید: نان و شیر"))

@@ -105,6 +105,28 @@ async def test_due_reminders_are_claimed_once(
         assert await store.cancel_reminder(s, ctx, pending[0][0])
 
 
+async def test_late_reminder_ack_cannot_finish_a_new_lease_or_undo_cancel(
+    sessions: async_sessionmaker[AsyncSession], store: Store
+) -> None:
+    now = datetime.now(UTC)
+    async with transaction(sessions) as session:
+        user = await store.get_or_create_user(session, "bale", 3, 3)
+        reminder_id = await store.add_reminder(session, user, now, "قبض")
+        assert await store.reserve_reminder(session, now, ["telegram"]) is None
+        first = await store.reserve_reminder(session, now, ["bale"])
+        assert first is not None
+    async with transaction(sessions) as session:
+        second = await store.reserve_reminder(session, first.retry_at, ["bale"])
+        assert second is not None
+        assert second.id == first.id
+        assert second.retry_at > first.retry_at
+        assert not await store.claim_due_reminders(session, first.retry_at, delivery=first)
+        assert await store.cancel_reminder(session, user, reminder_id)
+        assert not await store.claim_due_reminders(session, first.retry_at, delivery=second)
+    async with sessions() as session:
+        assert await store.reserve_reminder(session, second.retry_at, ["bale"]) is None
+
+
 async def test_export_and_delete_all(
     sessions: async_sessionmaker[AsyncSession], store: Store
 ) -> None:
