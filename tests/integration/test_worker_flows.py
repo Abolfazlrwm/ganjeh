@@ -17,7 +17,7 @@ import respx
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ganjeh_bot.adapters import BaleAdapter, BotApiError, TelegramAdapter
+from ganjeh_bot.adapters import BaleAdapter, BotApiError, Keyboard, TelegramAdapter
 from ganjeh_bot.ingest import MESSAGE_JOB, ingest
 from ganjeh_bot.models import FileRef, IncomingMessage
 from ganjeh_core.config import Settings
@@ -41,11 +41,26 @@ class Recorder:
     documents: list[tuple[int, str, bytes]]
     files: dict[str, bytes]
 
+    keyboards: list[Keyboard]
+
     def _init_recorder(self) -> None:
+        self.keyboards = []
         self.sent, self.documents, self.files = [], [], {}
 
-    async def send_text(self, chat_id: int, text: str, reply_to: int | None = None) -> None:
+    async def answer_callback(self, callback_id: str) -> None:
+        assert callback_id
+
+    async def send_text(
+        self,
+        chat_id: int,
+        text: str,
+        reply_to: int | None = None,
+        *,
+        keyboard: Keyboard | None = None,
+    ) -> None:
         self.sent.append((chat_id, text))
+        if keyboard:
+            self.keyboards.append(keyboard)
 
     async def send_document(
         self, chat_id: int, filename: str, data: bytes, caption: str | None = None
@@ -386,22 +401,74 @@ async def test_import_telegram_export_and_enrichment(
     assert "خطایی" in bad  # missing file -> handled error reply
 
 
-async def test_export_and_delete_all(worker: WorkerContext) -> None:
+async def test_export_archive(worker: WorkerContext) -> None:
     await say(worker, msg("یادداشت مهم"))
     await say(worker, msg("/export"))
     _chat_id, name, data = worker.adapters["telegram"].documents[-1]  # type: ignore[attr-defined]
     dump = json.loads(data)
     assert name == "ganjeh-export.json"
     assert dump["items"][0]["body"] == "یادداشت مهم"
-    warning = await say(worker, msg("/delete_all"))
-    code = warning.split("/delete_all ")[1].split()[0]
-    assert "برگشت‌پذیر نیست" in warning
-    assert "برگشت‌پذیر نیست" in await say(worker, msg("/delete_all 0000"))  # wrong code
-    warning = await say(worker, msg("/delete_all"))
-    code = warning.split("/delete_all ")[1].split()[0]
-    done = await say(worker, msg(f"/delete_all {code}"))
-    assert "برای همیشه حذف شد" in done
-    assert "هنوز چیزی ذخیره نکرده‌ای" in await say(worker, msg("/recent"))
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+async def test_delete_confirmation_is_private_and_single_use(
+    worker: WorkerContext, platform: str
+) -> None:
+    adapter = worker.adapters[platform]
+    assert isinstance(adapter, Recorder)
+    await say(worker, msg("یادداشت امروز", platform))
+
+    async def click(data: str, user: int = 100) -> str:
+        return await say(
+            worker, msg(platform=platform, user=user, callback_id="click", callback_data=data)
+        )
+
+    assert "۵ دقیقه" in await say(worker, msg("/delete_all", platform))
+    cancel, delete = adapter.keyboards[-1][0]
+    assert "فعال نیست" in await click(delete[1], user=101)
+    assert "لغو شد" in await click(cancel[1])
+    assert "فعال نیست" in await click(delete[1])
+    assert "یادداشت امروز" in await say(worker, msg("/recent", platform))
+    await say(worker, msg("/delete_all", platform))
+    expired = adapter.keyboards[-1][0][1][1]
+    async with transaction(worker.sessions) as session:
+        owner = await worker.store.get_or_create_user(session, platform, 100, 100)
+    key = f"ganjeh:delete:{owner.id}"
+    assert 0 < await worker.redis.ttl(key) <= 300
+    await worker.redis.expire(key, 0)
+    assert "فعال نیست" in await click(expired)
+    await say(worker, msg("/delete_all", platform))
+    stale = adapter.keyboards[-1][0][1][1]
+    await say(worker, msg("/delete_all", platform))
+    current = adapter.keyboards[-1][0][1][1]
+    assert "فعال نیست" in await click(stale)
+    assert "پشتیبان قبلی" in await click(current)
+    assert "فعال نیست" in await click(current)
+    assert "هنوز چیزی" in await say(worker, msg("/recent", platform))
+
+
+async def test_snooze_does_not_shift_the_daily_schedule(worker: WorkerContext) -> None:
+    due = datetime.now(UTC)
+    async with transaction(worker.sessions) as session:
+        user = await worker.store.get_or_create_user(session, "telegram", 100, 100)
+        await worker.store.add_reminder(session, user, due, "دارو", "daily:1")
+    assert await deliver_due_reminders(worker, due) == 1
+    adapter = worker.adapters["telegram"]
+    assert isinstance(adapter, Recorder)
+    data = adapter.keyboards[-1][0][0][1]
+    assert "فعال نیست" in await say(worker, msg(user=200, callback_id="other", callback_data=data))
+    assert "۱۰ دقیقه" in await say(worker, msg(callback_id="a", callback_data=data))
+    assert "فعال نیست" in await say(worker, msg(callback_id="b", callback_data=data))
+    async with worker.sessions() as session:
+        snoozed, daily = await worker.store.pending_reminders(session, user)
+        assert snoozed.text == daily.text == "دارو"
+        assert snoozed.recurrence is None
+        assert (
+            due + timedelta(minutes=10)
+            <= snoozed.due_at
+            <= datetime.now(UTC) + timedelta(minutes=10)
+        )
+        assert daily.due_at == due + timedelta(days=1)
 
 
 async def test_demo_quotas(worker: WorkerContext) -> None:
