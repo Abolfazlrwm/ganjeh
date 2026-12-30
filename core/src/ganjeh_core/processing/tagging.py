@@ -15,7 +15,7 @@ from ganjeh_core.text import fold, tokenize
 
 logger = logging.getLogger(__name__)
 
-KIND_TAGS = {"link": "لینک", "voice": "ویس", "pdf": "pdf", "transaction": "تراکنش"}
+KIND_TAGS = {"link": "لینک", "voice": "ویس", "pdf": "pdf", "photo": "عکس", "transaction": "تراکنش"}
 
 TOPICS: dict[str, tuple[str, ...]] = {
     topic: tuple(words.split())

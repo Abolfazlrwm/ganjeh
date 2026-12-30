@@ -66,6 +66,7 @@ class Settings(BaseSettings):
     stt_base_url: str | None = None
     stt_api_key: SecretStr | None = None
     stt_model: str = "sokhan"
+    ocr_base_url: str | None = None
 
     # limits
     max_file_mb: int = 20

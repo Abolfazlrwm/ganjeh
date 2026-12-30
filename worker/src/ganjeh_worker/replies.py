@@ -13,6 +13,7 @@ KIND_LABEL = {
     "link": "لینک",
     "voice": "ویس",
     "pdf": "PDF",
+    "photo": "متن عکس",
     "transaction": "تراکنش",
 }
 

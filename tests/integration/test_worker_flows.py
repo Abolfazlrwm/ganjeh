@@ -563,3 +563,45 @@ async def test_web_link_is_optional_and_expires_on_disconnect(worker: WorkerCont
     assert await owner(worker.redis, grant, "login") is not None
     await say(worker, msg("/disconnect"))
     assert await owner(worker.redis, grant, "login") is None
+
+
+@respx.mock
+async def test_ocr_is_opt_in_and_skips_text_pdfs(worker: WorkerContext) -> None:
+    adapter = worker.adapters["telegram"]
+    assert isinstance(adapter, FakeTelegram)
+    adapter.files.update({"scan": _tiny_pdf(""), "text": _tiny_pdf("Paper"), "photo": b"image"})
+    photo = FileRef("photo")
+    scan = FileRef("scan", "scan.pdf", "application/pdf")
+    assert "فقط توضیح" in await say(worker, msg("کلاس", photo=photo))
+    assert "نسخه‌ی متنی" in await say(worker, msg(document=scan))
+    assert not respx.calls
+    worker.settings.ocr_base_url = "http://ocr:8080"
+    endpoint = respx.post("http://ocr:8080/recognize").respond(
+        json={"text": "شماره پیگیری فارسی", "truncated": False}
+    )
+    await say(worker, msg(document=FileRef("text", "report.pdf")))
+    assert not endpoint.called
+    assert "متن عکس ذخیره شد" in await say(worker, msg("سفارش", photo=photo))
+    assert endpoint.calls.last.request.content == b"image"
+    assert "پیگیری" in await say(worker, msg("/search پیگیری"))
+    endpoint.respond(json={"text": "ساعت پرواز", "truncated": True})
+    assert "بخشی از متن" in await say(worker, msg(document=scan))
+    assert endpoint.calls.last.request.content == adapter.files["scan"]
+    assert "پرواز" in await say(worker, msg("/search پرواز"))
+
+
+@respx.mock
+async def test_ocr_failure_does_not_invent_an_empty_item(worker: WorkerContext) -> None:
+    adapter = worker.adapters["bale"]
+    assert isinstance(adapter, FakeBale)
+    worker.settings.ocr_base_url = "http://ocr:8080/"
+    adapter.files["shot"] = b"screenshot"
+    document = FileRef("shot", "receipt.png", "image/png")
+    route = respx.post("http://ocr:8080/recognize").respond(503)
+    reply = await say(worker, msg(platform="bale", document=document))
+    assert "دوباره" in reply
+    assert "ذخیره شد" not in reply
+    route.respond(json={"text": ""})
+    reply = await say(worker, msg("رسید", platform="bale", document=document))
+    assert "یادداشت ذخیره شد #۱" in reply
+    assert "واضح‌تری" in reply

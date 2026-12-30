@@ -1,0 +1,69 @@
+{
+  "commit": "f132738dccbc18aaf0e0446d8e5caf52fbfc6df6",
+  "run_id": "52815745875",
+  "engine": "tesseract 5.5.0",
+  "language": "fas",
+  "data": "Synthetic clean text only, not real screenshots or phone scans.",
+  "notes": 6,
+  "sha256": "ad9093e8f75e79cf3c546da1bfae50bb8d8f5c308602b3d9f2281c8ea8f47dc2",
+  "png": [
+    {
+      "psm": 3,
+      "edits_by_note": [
+        1,
+        2,
+        0,
+        1,
+        0,
+        32
+      ],
+      "characters": 243,
+      "cer": 0.14814814814814814,
+      "child_cpu_seconds": 0.154563
+    },
+    {
+      "psm": 6,
+      "edits_by_note": [
+        1,
+        2,
+        0,
+        1,
+        0,
+        32
+      ],
+      "characters": 243,
+      "cer": 0.14814814814814814,
+      "child_cpu_seconds": 0.148799
+    }
+  ],
+  "pdf": [
+    {
+      "psm": 3,
+      "edits_by_note": [
+        2,
+        19,
+        16,
+        31,
+        0,
+        32
+      ],
+      "characters": 243,
+      "cer": 0.411522633744856,
+      "child_cpu_seconds": 1.004408
+    },
+    {
+      "psm": 6,
+      "edits_by_note": [
+        2,
+        13,
+        49,
+        31,
+        0,
+        32
+      ],
+      "characters": 243,
+      "cer": 0.522633744855967,
+      "child_cpu_seconds": 0.853221
+    }
+  ]
+}
