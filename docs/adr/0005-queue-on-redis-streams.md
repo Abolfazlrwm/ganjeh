@@ -1,4 +1,4 @@
-# 0005 — Job queue on Redis Streams; user messages processed at most once
+# 0005 — Queue messages on Redis Streams and deduplicate deliveries
 
 - Status: accepted
 - Date: 2026-12-08
@@ -8,15 +8,18 @@ Webhooks must be answered fast; voice, link and PDF processing take seconds to
 minutes. Telegram retries webhooks that fail or time out.
 
 ## Decision
-- The bot only parses, de-duplicates (`SET NX` on `platform:update_id`, 24 h) and
-  `XADD`s an encrypted job. Workers consume with `XREADGROUP`, ack + `XDEL` when done,
-  and re-claim jobs left pending by a crashed worker with `XAUTOCLAIM`.
-- A `message` job is **not retried** on failure: it may already have saved an item,
-  and a retry would duplicate it. The user gets an error reply instead.
-- Background jobs (`enrich_link`) are idempotent and retried up to 3 times.
-- A ~150-line queue instead of Celery/arq/RQ: we need encryption of payloads,
-  explicit at-most-once semantics for one job type, and no extra dependency.
+The bot encrypts the job before sending it to Redis. One Lua script checks
+`platform:update_id`, appends the job with `XADD`, then marks the update as seen
+for 24 hours. Concurrent deliveries cannot interleave these steps. The order matters:
+Redis does not roll back earlier writes if a script fails. If `XADD` fails, the
+messenger can deliver the update again without hitting a stale marker.
+
+Workers read with `XREADGROUP` and remove completed jobs with `XACK` and `XDEL`.
+If sending a reply fails, the worker logs the job ID and status code and moves on.
+It does not retry the message: the note may already be in PostgreSQL. Background
+link enrichment has a separate limit of three attempts.
 
 ## Consequences
-A worker crash in the middle of a message can, in rare cases, re-run it via
-`XAUTOCLAIM` (at-least-once at the transport level). Acceptable; the window is small.
+Deduplication covers admission to the queue, not database writes. A worker can
+crash after saving a note but before acknowledging its job. `XAUTOCLAIM` can
+then deliver that job again. A missing reply also does not mean the save failed.

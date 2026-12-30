@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- A failed Redis append no longer makes the bot ignore the next delivery of that update.
+- A failed reply no longer stops a worker from processing the next message.
+
 ### Added
 - Finglish search: Latin-script queries such as `ramz wifi` match Persian notes. Keyword
   search ORs bounded Persian spellings into BM25 (#19, @Aaditya1305), and the vector half

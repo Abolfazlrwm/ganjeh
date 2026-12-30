@@ -1,14 +1,4 @@
-"""A small, reliable job queue on Redis Streams with encrypted payloads.
-
-* XADD/XREADGROUP/XACK give at-least-once delivery across several workers.
-* Jobs that crash a worker stay pending and are re-claimed with XAUTOCLAIM.
-* Failed jobs are retried with a capped attempt count, then dropped with a
-  log line containing the job type and id only.
-* Payloads hold message content, so they are AES-GCM encrypted with a key
-  derived from the master key: Redis (and its RDB/AOF files) never stores
-  readable user content. Acked entries are deleted (XDEL).
-* Update de-duplication (messengers retry webhooks) uses SET NX with a TTL.
-"""
+"""Redis Streams jobs. Payloads are encrypted before they reach Redis or its backups."""
 
 from __future__ import annotations
 
@@ -26,6 +16,18 @@ from redis.exceptions import ResponseError
 STREAM = "ganjeh:jobs"
 GROUP = "workers"
 MAX_ATTEMPTS = 3
+MAX_STREAM_LENGTH = 100_000
+DEDUP_TTL_SECONDS = 86_400
+
+# Redis scripts don't roll back writes on error. Mark the update only after XADD succeeds.
+_ENQUEUE_ONCE = """
+if redis.call('EXISTS', KEYS[2]) == 1 then
+  return false
+end
+local id = redis.call('XADD', KEYS[1], 'MAXLEN', '~', ARGV[1], '*', 'd', ARGV[2])
+redis.call('SET', KEYS[2], '1', 'EX', ARGV[3])
+return id
+"""
 
 
 @dataclass(frozen=True)
@@ -40,6 +42,7 @@ class JobQueue:
     def __init__(self, redis: Redis, master_key: bytes, stream: str = STREAM) -> None:
         self.redis = redis
         self.stream = stream
+        self._enqueue_once = redis.register_script(_ENQUEUE_ONCE)
         key = HKDF(algorithm=hashes.SHA256(), length=32, salt=None, info=b"ganjeh/queue/v1").derive(
             master_key
         )
@@ -62,9 +65,27 @@ class JobQueue:
             if "BUSYGROUP" not in str(exc):
                 raise
 
-    async def enqueue(self, job_type: str, payload: dict[str, Any], attempt: int = 1) -> str:
+    async def enqueue(
+        self,
+        job_type: str,
+        payload: dict[str, Any],
+        attempt: int = 1,
+        *,
+        dedup_key: str | None = None,
+    ) -> str | None:
+        """Return the stream ID, or None if this update was already queued."""
         blob = self._seal({"type": job_type, "payload": payload, "attempt": attempt})
-        entry_id = await self.redis.xadd(self.stream, {"d": blob}, maxlen=100_000, approximate=True)
+        if dedup_key is None:
+            entry_id = await self.redis.xadd(
+                self.stream, {"d": blob}, maxlen=MAX_STREAM_LENGTH, approximate=True
+            )
+        else:
+            entry_id = await self._enqueue_once(
+                keys=[self.stream, f"ganjeh:seen:{dedup_key}"],
+                args=[MAX_STREAM_LENGTH, blob, DEDUP_TTL_SECONDS],
+            )
+            if not entry_id:
+                return None
         return entry_id.decode() if isinstance(entry_id, bytes) else str(entry_id)
 
     def _decode(self, entry_id: Any, fields: dict[Any, Any]) -> Job:
@@ -104,7 +125,3 @@ class JobQueue:
             return False
         await self.enqueue(job.type, job.payload, attempt=job.attempt + 1)
         return True
-
-    async def first_time(self, key: str, ttl_s: int = 86_400) -> bool:
-        """True the first time ``key`` is seen within ``ttl_s`` (webhook de-dup)."""
-        return bool(await self.redis.set(f"ganjeh:seen:{key}", b"1", nx=True, ex=ttl_s))

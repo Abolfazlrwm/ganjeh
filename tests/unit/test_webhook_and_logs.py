@@ -22,13 +22,12 @@ class FakeQueue:
         self.jobs: list[tuple[str, dict[str, Any]]] = []
         self.seen: set[str] = set()
 
-    async def first_time(self, key: str, ttl_s: int = 86400) -> bool:
-        if key in self.seen:
-            return False
-        self.seen.add(key)
-        return True
-
-    async def enqueue(self, job_type: str, payload: dict[str, Any], attempt: int = 1) -> str:
+    async def enqueue(
+        self, job_type: str, payload: dict[str, Any], *, dedup_key: str
+    ) -> str | None:
+        if dedup_key in self.seen:
+            return None
+        self.seen.add(dedup_key)
         self.jobs.append((job_type, payload))
         return str(len(self.jobs))
 
@@ -59,7 +58,6 @@ def test_telegram_webhook_requires_header_secret(setup: tuple[TestClient, FakeQu
     good = {"X-Telegram-Bot-Api-Secret-Token": "tg-secret"}
     response = client.post("/webhook/telegram", json=body, headers=good)
     assert response.json() == {"ok": True, "queued": True}
-    # Telegram retries deliver the same update_id again: processed once
     assert client.post("/webhook/telegram", json=body, headers=good).json()["queued"] is False
     assert len(queue.jobs) == 1
     assert queue.jobs[0][1]["text"] == "ایده: ربات یادداشت فارسی"
@@ -70,6 +68,8 @@ def test_bale_webhook_requires_path_secret(setup: tuple[TestClient, FakeQueue]) 
     body = update("bale", "voice")
     assert client.post("/webhook/bale/wrong", json=body).status_code == 401
     assert client.post("/webhook/bale/bale-secret", json=body).json()["queued"] is True
+    assert client.post("/webhook/bale/bale-secret", json=body).json()["queued"] is False
+    assert len(queue.jobs) == 1
     assert queue.jobs[0][1]["voice"]["file_id"] == "VOICE1"
 
 

@@ -24,10 +24,11 @@ logger = logging.getLogger(__name__)
 
 async def run_job(w: WorkerContext, job: Job) -> None:
     if job.type == MESSAGE_JOB:
-        # User-visible actions are not retried: a retry could save twice.
-        # handle_message replies with an error message itself on failure.
         try:
             await handle_message(w, IncomingMessage.from_dict(job.payload))
+        except BotApiError as exc:
+            # A failed reply doesn't undo the save. Replaying the message could duplicate it.
+            logger.warning("reply for job %s failed (code %s)", job.id, exc.code)
         finally:
             await w.queue.ack(job)
         return
@@ -48,13 +49,11 @@ async def run_job(w: WorkerContext, job: Job) -> None:
 async def consume(w: WorkerContext, consumer: str, stop: asyncio.Event) -> None:
     while not stop.is_set():
         try:
-            jobs = await w.queue.receive(consumer, count=1, block_ms=2000)
-        except Exception:
-            logger.exception("queue receive failed")
-            await asyncio.sleep(2)
-            continue
-        for job in jobs:
-            await run_job(w, job)
+            for job in await w.queue.receive(consumer, count=1, block_ms=2000):
+                await run_job(w, job)
+        except Exception as exc:
+            logger.error("consumer %s failed (%s)", consumer, type(exc).__name__)
+            await _sleep(stop, 2)
 
 
 async def reclaim_loop(w: WorkerContext, consumer: str, stop: asyncio.Event) -> None:
