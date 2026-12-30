@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The setup example uses multilingual-e5-base for new indexes. Existing
+  installations with no model configured keep e5-small. Reindex before switching.
+  See the [synthetic comparison](eval/README.md) and [migration notes](docs/adr/0007-embedding-model.md).
+
 ### Fixed
 - Reindex the same title, summary, body and URL that were indexed on save. When
   keyword and vector search find different passages, cite the larger RRF contribution.

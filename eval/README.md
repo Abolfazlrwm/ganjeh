@@ -1,18 +1,40 @@
-# Search evaluation — `ganjeh-fa-retrieval` v1
+# Persian retrieval evaluation: ganjeh-fa-retrieval v2
 
-A frozen Persian retrieval benchmark that looks like a real *Saved Messages*
-archive, and the harness that scores Ganjeh on it.
+## Model comparison
+
+These are synthetic queries, not traffic. One author produced the original
+336; a contributor added 50. The test partition is reused, not a fresh blind
+sample. Recall@5 is shown as hits out of all 192 test queries. MRR@10 rewards
+a higher rank for the target item and counts a miss as zero.
+
+| Hybrid model | Dev MRR@10 | Weight | Test Recall@5 | Test MRR@10 | Peak RSS (KiB) | Warm p95 (ms) |
+|---|---:|---:|---:|---:|---:|---:|
+| [multilingual-e5-small](results/v2-multilingual-e5-small.json) | 0.8623424971363116 | 5.0 | 181/192 | 0.8615596064814814 | 996724 | 12.238563 |
+| [multilingual-e5-base](results/v2-multilingual-e5-base.json) | 0.8955531009654721 | 5.0 | 185/192 | 0.8901599702380952 | 2008308 | 34.490045 |
+| [bge-m3](results/v2-bge-m3.json) | 0.9450171821305842 | 1.5 | 186/192 | 0.9393807870370371 | 2507668 | 95.575377 |
+
+E5 base met both budgets and won on development rank among eligible models.
+BGE-M3 ranked best on development but exceeded the memory limit. E5 small is
+still a lower-memory option. See [upgrading an index](../docs/adr/0007-embedding-model.md).
+
+On the same synthetic test set, keyword alone found 160/192, E5 base alone
+188/192, and the selected hybrid 185/192. This does **not** establish an
+advantage for fusion. We retain keyword search for literal terms and deployments
+without vectors. Compare those cases on an independent set before changing it.
+
+The [first run](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52809637592)
+completed both E5 jobs but failed to read the BGE output. The corrected
+[BGE job](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52811254409)
+used the same data and scoring code. The linked JSON files are unedited job
+outputs. They include the recorded revisions, query counts, other weights,
+vector-only results and intervals. Timing varies by runner.
 
 ## Current protocol (v2)
 
 Use the manual **Compare retrieval models** workflow for E5 small, E5 base and
 BGE-M3. Each CPU job downloads one pinned revision and uploads only its report.
-The archive and prompts are synthetic, not user traffic. The original set was
-written by one author; the extension came from a second contributor. The split
-has been used before and is not a new blind test.
-
-Keep every row. The report also scores distinct (target, prompt) pairs to show
-the effect of repeated spellings. Tune on odd targets only (194 queries); report
+Keep every row. The report also scores the 376 distinct (target, prompt) pairs
+to show the effect of repeated spellings. Tune on odd targets only (194 queries); report
 on even targets (192). The selected weight maximizes development MRR@10, with
 ties broken by distance to 1. The configured weight is scored separately. Both
 use the product's vector margin. The recall interval resamples target documents
@@ -57,108 +79,25 @@ comparable:
 - `data/english.jsonl` (`--english`): 24 English queries, a guard that Finglish
   handling leaves cross-lingual search alone.
 
-## Results on the original 336 queries (equal-weight fusion)
-
-Recall@k = expected item in the top k; MRR@10 = mean reciprocal rank. 95% bootstrap
-CIs from `persianeval.harness.bootstrap`.
-
-| System | R@1 | R@5 | R@10 | MRR@10 |
-|---|---|---|---|---|
-| Baseline: BM25, no Persian normalization | 0.506 | 0.652 [0.601, 0.702] | 0.673 | 0.566 |
-| Ganjeh keyword (BM25 + normalization) | 0.723 | 0.821 [0.780, 0.863] | 0.842 | 0.761 |
-| Vector, paraphrase-multilingual-MiniLM-L12-v2 | 0.571 | 0.810 | 0.860 | 0.661 |
-| Hybrid, MiniLM-L12 | 0.693 | 0.884 [0.848, 0.917] | 0.943 | 0.780 |
-| Vector, **multilingual-e5-small** | **0.801** | **0.940** [0.914, 0.964] | **0.952** | **0.861** |
-| Hybrid, e5-small (weight 1) | 0.780 | 0.896 [0.863, 0.929] | 0.946 | 0.834 |
-
-By query variant (R@5):
-
-| System | keyword | paraphrase | spelling |
-|---|---|---|---|
-| Baseline (no normalization) | 0.938 | 0.339 | 0.679 |
-| Ganjeh keyword | 0.991 | 0.482 | **0.991** |
-| Vector e5-small | 1.000 | **0.839** | 0.982 |
-| Hybrid e5-small (weight 1) | 0.991 | 0.705 | 0.991 |
-
-What this says:
-- Persian normalization makes spelling variants as findable as the original
-  spelling (0.679 -> 0.991 R@5).
-- BM25 cannot bridge paraphrases (0.48); multilingual embeddings can (0.84).
-- With equal weights, the weaker BM25 ranking pulls the hybrid below e5-small alone.
-
-## Finglish (Persian typed in Latin script)
-
-Keyword search ORs up to 12 Persian spellings of each Latin word into BM25 (#19).
-That alone left the vector half of hybrid search reading Latin text, and with the
-shipped vector weight of 5 the vector ranking outvotes BM25. The vector query is now
-respelled with the Persian spellings the user's own archive contains (the longest
-attested one per word), and the spelling generator keeps the cheapest spellings at
-every letter instead of truncating, so a late choice such as a silent final «e» is
-no longer cut off; a leading vowel may also be «ع». A query is respelled only when
-at least half of its Latin words that the archive lacks have an attested spelling.
-The English set was added after a first version turned "name ideas for my cat" into
-«نامه …»; it pins that rule.
-
-All 90 Finglish queries (18 in the benchmark + 72 optional), before → after:
-
-| System | R@5 | MRR@10 |
-|---|---|---|
-| Ganjeh keyword (BM25) | 0.978 → **1.000** | 0.917 → **0.969** |
-| Hybrid, hash vectors (CI) | 0.844 → **0.989** | 0.506 → **0.935** |
-| Vector, multilingual-e5-small | 0.544 → **0.967** | 0.434 → **0.927** |
-| **Hybrid, shipped** (e5-small, weight 5, margin 0.03) | 0.678 → **1.000** | 0.617 → **0.955** |
-
-The 24 English queries score the same with the shipped hybrid (R@5 1.000, MRR 0.967),
-and every non-Finglish variant of the benchmark returns identical rankings. On the 48
-maintainer-written queries alone, the shipped hybrid moved from R@5 29/48 to 48/48.
-Reports: `results/finglish-offline.json`, `results/finglish-e5-small-shipped.json`.
-
-```bash
-uv run python eval/run_eval.py --finglish --english --embedder none --embedder hash
-uv run python eval/run_eval.py --finglish --english --vector-weight 5 --vector-margin 0.03 \
-    --embedder local:intfloat/multilingual-e5-small
-```
-
-Measured on 2026-12-17 (Python 3.13, fastembed 0.9.1, CPU).
-
-## Fusion weight, chosen on dev, reported on held-out test
-
-`tune_fusion.py` splits by target item (odd ids = dev, 168 queries; even = test,
-168 queries), picks the RRF vector weight on dev MRR, and reports test only.
-
-| Embedding | chosen weight | test R@5 keyword | test R@5 vector | **test R@5 hybrid** | test MRR hybrid |
-|---|---|---|---|---|---|
-| multilingual-e5-small | 5 | 0.821 | 0.952 [0.917, 0.982] | **0.940** [0.905, 0.976] | 0.851 [0.803, 0.895] |
-| MiniLM-L12-v2 | 0.5 | 0.821 | 0.833 | **0.863** [0.810, 0.911] | 0.799 |
-
-**Shipped configuration** (e5-small, vector weight 5, similarity margin 0.03), all
-336 queries — note the weight was chosen on the dev half of these queries:
-
-| | R@1 | R@5 | R@10 | MRR@10 |
-|---|---|---|---|---|
-| Ganjeh hybrid (default) | 0.786 | **0.938** | 0.955 | **0.852** |
-
-Ganjeh ships e5-small with weight 5 (`GANJEH_HYBRID_VECTOR_WEIGHT`) and drops
-vector hits more than 0.03 below the best similarity (`GANJEH_VECTOR_MARGIN`),
-which keeps the right item for 98.8% of queries while hiding unrelated results. Hybrid stays
-the default although vector-only scores marginally higher here (overlapping CIs):
-real archives contain exact tokens — card numbers, IDs, passwords, error codes —
-that this benchmark under-represents and BM25 matches reliably.
-
 ## Reproduce
 
-```bash
-uv sync --all-packages --group eval --extra local-embeddings
-uv run python eval/run_eval.py --embedder none --embedder hash          # offline, seconds
-uv run python eval/run_eval.py --embedder local:intfloat/multilingual-e5-small
-PYTHONPATH=eval uv run python eval/tune_fusion.py --embedder local:intfloat/multilingual-e5-small --out eval/results/fusion.json
+Dispatch **Compare retrieval models** on GitHub Actions with `all` or a single
+model. For the exact runs above, use the commit and model revision in each
+report. The workflow checks the dataset hashes, uses the lockfile and runs
+`tune_fusion.py` with the pinned ONNX weights. Do not compare old v1 results
+with the expanded corpus, different margins or optional query sets.
+
+With the evaluation dependencies already installed, the lightweight check is:
+
+```sh
+uv run --offline --no-sync python eval/run_eval.py --embedder none --embedder hash
 ```
 
-Measured on 2026-12-08 (Python 3.12, fastembed 0.9, CPU). The in-memory index used
-here is numerically identical to the PostgreSQL backend for BM25 (asserted in
-`tests/integration/test_search_pg.py`).
+## Next independent set
 
-## Limitations
-- 336 queries from one author; CIs are ±3–5 points.
-- One relevant item per query; no graded relevance.
-- Larger models (multilingual-e5-base/large, bge-m3) were not evaluated yet — see the roadmap.
+Ask several people to invent notes, then write how they would find each note
+later without seeing search results. Do not collect chat exports, private notes,
+identifiers or contact details. Agree on expected items before scoring. Record
+ambiguous queries and no-match cases separately; this benchmark currently has
+one relevant item per query. Freeze the new set before model selection and
+report it separately, including misses. Do not drop a row to improve a score.

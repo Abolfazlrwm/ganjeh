@@ -1,29 +1,30 @@
-# 0007 — Default embedding model: multilingual-e5-small, hybrid weight 5
+# 0007 — E5 base for new installations, E5 small for existing indexes
 
-- Status: accepted
-- Date: 2026-12-08
+Accepted 2026-12-30. Revises the 2026-12-08 choice of E5 small.
 
-## Context
-The worker must run on a cheap CPU VPS (2 vCPU / 4 GB), offline, and handle
-colloquial Persian. Candidates available as ONNX through fastembed:
-paraphrase-multilingual-MiniLM-L12-v2 (384 d, ~0.22 GB),
-intfloat/multilingual-e5-small (384 d, ~0.47 GB, registered as a custom model),
-multilingual-e5-large / jina-embeddings-v3 (1024 d, ~2.2 GB).
+Use `intfloat/multilingual-e5-base` in the installation example. Keep the
+vector weight at 5 and the similarity margin at 0.03. The [comparison](../../eval/README.md)
+uses synthetic Persian notes, not customer traffic. Only the development
+partition and the resource limits informed the choice. E5 small needed less
+memory but missed the development MRR window. BGE-M3 exceeded the memory budget.
 
-## Decision
-Measured on `eval/` (336 Persian queries, details in `eval/README.md`):
+Keep the settings fallback at `intfloat/multilingual-e5-small` for installations
+that never set a model name. E5 small and base produce 384 and 768 dimensions.
+Changing a default in code would make existing vectors unusable on upgrade.
+Prefer small or an external embedding endpoint on a constrained host. The
+in-memory benchmark does not include the database or a second client process.
 
-| | R@5 (all) | paraphrase R@5 | MRR |
-|---|---|---|---|
-| MiniLM-L12 vector | 0.810 | 0.777 | 0.661 |
-| e5-small vector | **0.940** | **0.839** | **0.861** |
+## Changing models
 
-Default: `intfloat/multilingual-e5-small` with `query:`/`passage:` prefixes.
-The RRF weight for the vector ranking was chosen on a dev split (5 for e5-small,
-0.5 for MiniLM) and evaluated on held-out queries: hybrid R@5 0.940, MRR 0.851.
-The 2 GB models were not evaluated: 4-5x the RAM and download for a 4 GB VPS.
+Set the same model on every reader and writer. Pause intake, stop the worker and
+API, back up the database and protect its key separately. With PostgreSQL and
+Redis available, update the environment, then run:
 
-## Consequences
-- ~0.5 GB model download on first start (cached in the `models` volume).
-- Switching models = set `GANJEH_EMBEDDING_MODEL` (+ re-tune weight) and run
-  `ganjeh-worker reindex` (ADR 0004 makes dimension changes free).
+```sh
+docker compose run --rm worker ganjeh-worker reindex
+```
+
+This loads the model on the deployment host. Reindexing commits per user, not
+per deployment. Only resume traffic after the full run succeeds. On interruption,
+rerun to completion; rolling back also requires reindexing with the old model.
+Do not compare vectors from different models even if their dimensions match.
