@@ -5,6 +5,7 @@ Messenger I/O is replaced by an in-memory adapter; the web, STT and LLM are stub
 
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
@@ -15,8 +16,8 @@ import respx
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from ganjeh_bot.adapters import BaleAdapter, TelegramAdapter
-from ganjeh_bot.ingest import ingest
+from ganjeh_bot.adapters import BaleAdapter, BotApiError, TelegramAdapter
+from ganjeh_bot.ingest import MESSAGE_JOB, ingest
 from ganjeh_bot.models import FileRef, IncomingMessage
 from ganjeh_core.config import Settings
 from ganjeh_core.crypto import MasterKey, encode_key, generate_key
@@ -28,7 +29,7 @@ from ganjeh_core.ratelimit import RateLimiter
 from ganjeh_core.search.pg import PgSearch
 from ganjeh_core.store import Store
 from ganjeh_worker.context import WorkerContext
-from ganjeh_worker.runner import deliver_due_reminders, run_job
+from ganjeh_worker.runner import consume, deliver_due_reminders, run_job
 from tests.unit.test_processing import SAMAN, _tiny_pdf
 
 
@@ -381,6 +382,38 @@ async def test_through_the_queue(worker: WorkerContext) -> None:
     (job,) = await worker.queue.receive("t", block_ms=100)
     await run_job(worker, job)
     assert "گنجه" in adapter.sent[-1][1]  # type: ignore[attr-defined]
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+async def test_consumer_keeps_reading_after_reply_failure(
+    worker: WorkerContext,
+    platform: str,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    stop = asyncio.Event()
+    replies: list[str] = []
+
+    async def send_text(chat_id: int, text: str, reply_to: int | None = None) -> None:
+        replies.append(text)
+        if len(replies) == 1:
+            raise BotApiError("sendMessage", 503, "private response body")
+        stop.set()
+
+    monkeypatch.setattr(worker.adapters[platform], "send_text", send_text)
+    note = msg("فهرست کتاب‌های پاییز", platform)
+    for message in (note, msg("/recent", platform)):
+        await worker.queue.enqueue(MESSAGE_JOB, message.to_dict())
+
+    async with asyncio.timeout(5):
+        await consume(worker, "test", stop)
+
+    assert len(replies) == 2
+    assert replies[1].count(note.text) == 1
+    assert await worker.redis.xlen(worker.queue.stream) == 0
+    assert "503" in caplog.text
+    assert "private response body" not in caplog.text
+    assert note.text not in caplog.text
 
 
 async def test_unknown_command_and_photo_without_caption(worker: WorkerContext) -> None:

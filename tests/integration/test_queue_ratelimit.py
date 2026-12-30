@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from collections.abc import AsyncIterator
 from datetime import datetime
 
 import pytest
 from redis.asyncio import Redis
+from redis.exceptions import ResponseError
 
 from ganjeh_core.crypto import generate_key
 from ganjeh_core.jalali import TEHRAN
@@ -65,10 +67,33 @@ async def test_other_master_key_cannot_read_payloads(queue: JobQueue, redis: Red
         await intruder.receive("w", block_ms=100)
 
 
-async def test_first_time_dedup(queue: JobQueue) -> None:
-    assert await queue.first_time("telegram:1")
-    assert not await queue.first_time("telegram:1")
-    assert await queue.first_time("bale:1")
+async def test_concurrent_deliveries_queue_one_job_per_platform(
+    queue: JobQueue, redis: Redis
+) -> None:
+    payload = {"text": "یادداشت آزمایشی"}
+    ids = await asyncio.gather(
+        *(queue.enqueue("message", payload, dedup_key="telegram:1") for _ in range(8))
+    )
+    (job,) = await queue.receive("worker", block_ms=100)
+    assert [entry for entry in ids if entry is not None] == [job.id]
+    assert job.payload == payload
+    assert 0 < await redis.ttl("ganjeh:seen:telegram:1") <= 86_400
+    await queue.ack(job)
+    assert await queue.enqueue("message", payload, dedup_key="telegram:1") is None
+    assert await queue.enqueue("message", payload, dedup_key="bale:1") is not None
+    assert await redis.xlen(queue.stream) == 1
+
+
+async def test_failed_append_leaves_update_retryable(queue: JobQueue, redis: Redis) -> None:
+    await redis.set(queue.stream, b"not a stream")
+    with pytest.raises(ResponseError, match="WRONGTYPE"):
+        await queue.enqueue("message", {}, dedup_key="telegram:1")
+
+    await redis.delete(queue.stream)
+    await queue.ensure_group()
+    entry_id = await queue.enqueue("message", {}, dedup_key="telegram:1")
+    (job,) = await queue.receive("worker", block_ms=100)
+    assert job.id == entry_id
 
 
 async def test_token_bucket(redis: Redis) -> None:

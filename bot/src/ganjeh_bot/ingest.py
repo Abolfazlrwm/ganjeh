@@ -20,10 +20,11 @@ async def ingest(adapter: MessengerAdapter, queue: JobQueue, update: Mapping[str
     message = adapter.parse_update(update)
     if message is None:
         return False
-    if not await queue.first_time(f"{message.platform}:{message.update_id}"):
-        logger.info("duplicate update %s:%s ignored", message.platform, message.update_id)
+    key = f"{message.platform}:{message.update_id}"
+    job_id = await queue.enqueue(MESSAGE_JOB, message.to_dict(), dedup_key=key)
+    if job_id is None:
+        logger.info("duplicate update %s ignored", key)
         return False
-    await queue.enqueue(MESSAGE_JOB, message.to_dict())
     return True
 
 
