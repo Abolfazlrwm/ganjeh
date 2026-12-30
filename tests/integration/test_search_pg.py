@@ -145,3 +145,39 @@ async def test_reindex_rebuilds_chunks(
         assert await search.reindex_user(s, ctx) == len(DOCS)
     async with sessions() as s:
         assert (await search.keyword(s, ctx, "قسط"))[0].item_id
+
+
+async def test_reindex_preserves_url_and_summary_with_an_empty_body(
+    sessions: async_sessionmaker[AsyncSession], store: Store, search: PgSearch
+) -> None:
+    from ganjeh_core.db.models import ItemStatus
+    from ganjeh_core.search.chunking import index_text
+
+    title = "کارگاه"
+    summary = "آموزش سفالگری"
+    url = "https://example.org/pottery"
+    async with transaction(sessions) as session:
+        user = await store.get_or_create_user(session, "bale", 9, 9)
+        item_id = await store.create_item(
+            session,
+            user,
+            kind="link",
+            source="bale",
+            title=title,
+            body="",
+            url=url,
+            status=ItemStatus.READY,
+        )
+        await store.update_item(session, user, item_id, summary=summary)
+        await search.index_item(
+            session, user, item_id, index_text(title=title, summary=summary, body="", url=url)
+        )
+    for rebuild in (False, True):
+        async with transaction(sessions) as session:
+            if rebuild:
+                await search.reindex_user(session, user)
+            for query in ("کارگاه", "سفالگری", "pottery"):
+                (hit,) = await search.keyword(session, user, query)
+                assert hit.item_id == item_id
+                pieces = await search.chunk_texts(session, user, [hit.chunk_id])
+                assert pieces[hit.chunk_id] == f"{title} {summary} {url}"
