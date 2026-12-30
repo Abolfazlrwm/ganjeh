@@ -68,24 +68,28 @@ async def reclaim_loop(w: WorkerContext, consumer: str, stop: asyncio.Event) -> 
 
 
 async def deliver_due_reminders(w: WorkerContext, now: datetime | None = None) -> int:
-    now = now or datetime.now(UTC)
-    async with transaction(w.sessions) as session:
-        due = await w.store.claim_due_reminders(session, now)
-        targets = []
-        for _reminder_id, user_id, text_ct in due:
-            user = await w.store.user_by_id(session, user_id)
-            if user is not None:
-                targets.append((user, user.cipher.decrypt(text_ct, "reminder.text")))
     sent = 0
-    for user, text in targets:
-        adapter = w.adapters.get(user.platform)
-        if adapter is None:
-            continue
+    for _ in range(50):
+        async with transaction(w.sessions) as session:
+            delivery = await w.store.reserve_reminder(
+                session, now or datetime.now(UTC), list(w.adapters)
+            )
+            if delivery is None:
+                break
+            user = await w.store.user_by_id(session, delivery.user_id)
+            if user is None:
+                continue
+        text = user.cipher.decrypt(delivery.text_ct, "reminder.text")
         try:
-            await adapter.send_text(user.chat_id, snippet_reminder(text))
-            sent += 1
-        except BotApiError as exc:
-            logger.warning("reminder for user %s not delivered: %s", user.id, exc.code)
+            async with asyncio.timeout(90):
+                await w.adapters[user.platform].send_text(user.chat_id, snippet_reminder(text))
+        except (BotApiError, TimeoutError) as exc:
+            code = exc.code if isinstance(exc, BotApiError) else "timeout"
+            logger.warning("reminder %s not delivered (%s)", delivery.id, code)
+            continue
+        async with transaction(w.sessions) as session:
+            await w.store.claim_due_reminders(session, now or datetime.now(UTC), delivery=delivery)
+        sent += 1
     return sent
 
 

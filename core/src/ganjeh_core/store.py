@@ -10,7 +10,7 @@ from __future__ import annotations
 import json
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Any, NamedTuple
 
 from sqlalchemy import delete, func, select, update
@@ -60,6 +60,13 @@ class ItemView:
         from ganjeh_core.text import snippet  # noqa: PLC0415 - avoid cycle at import time
 
         return snippet(self.title or self.summary or self.body or self.url or self.kind, 70)
+
+
+class ReminderDelivery(NamedTuple):
+    id: int
+    user_id: int
+    text_ct: bytes
+    retry_at: datetime
 
 
 class PendingReminder(NamedTuple):
@@ -327,7 +334,6 @@ class Store:
             out.append(data)
         return out
 
-    # ---- reminders ---------------------------------------------------------
     async def add_reminder(
         self,
         session: AsyncSession,
@@ -362,23 +368,57 @@ class Store:
             for r in rows
         ]
 
-    async def claim_due_reminders(
-        self, session: AsyncSession, now: datetime, limit: int = 50
-    ) -> list[tuple[int, int, bytes]]:
-        """Claim due reminders once, moving recurring reminders to their next occurrence.
-
-        Returns (reminder_id, user_id, text_ct); the caller decrypts per user.
-        """
-        rows = await session.scalars(
+    async def reserve_reminder(
+        self, session: AsyncSession, now: datetime, platforms: list[str]
+    ) -> ReminderDelivery | None:
+        row = await session.scalar(
             select(Reminder)
-            .where(Reminder.status == ReminderStatus.PENDING, Reminder.due_at <= now)
-            .order_by(Reminder.due_at)
+            .join(User, Reminder.user_id == User.id)
+            .where(
+                User.platform.in_(platforms),
+                Reminder.status == ReminderStatus.PENDING,
+                Reminder.due_at <= now,
+                (Reminder.retry_at.is_(None)) | (Reminder.retry_at <= now),
+            )
+            .order_by(Reminder.due_at, Reminder.id)
+            .limit(1)
+            .with_for_update(of=Reminder, skip_locked=True)
+        )
+        if row is None:
+            return None
+        # The first lease outlasts the send timeout. Later failures back off to avoid a hot loop.
+        delays = (2, 5, 15, 60, 360)
+        retry_at = now + timedelta(minutes=delays[min(row.attempts, len(delays) - 1)])
+        row.retry_at = retry_at
+        row.attempts += 1
+        return ReminderDelivery(row.id, row.user_id, row.text_ct, retry_at)
+
+    async def claim_due_reminders(
+        self,
+        session: AsyncSession,
+        now: datetime,
+        limit: int = 50,
+        *,
+        delivery: ReminderDelivery | None = None,
+    ) -> list[tuple[int, int, bytes]]:
+        """Advance only the occurrence covered by an acknowledged delivery, or unleased rows."""
+        query = select(Reminder).where(
+            Reminder.status == ReminderStatus.PENDING, Reminder.due_at <= now
+        )
+        if delivery is not None:
+            query = query.where(Reminder.id == delivery.id, Reminder.retry_at == delivery.retry_at)
+        else:
+            query = query.where(Reminder.retry_at.is_(None))
+        rows = await session.scalars(
+            query.order_by(Reminder.due_at)
             .limit(limit)
-            .with_for_update(skip_locked=True)
+            .with_for_update(skip_locked=delivery is None)
         )
         claimed = []
         for reminder in rows:
             reminder.sent_at = now
+            reminder.retry_at = None
+            reminder.attempts = 0
             if reminder.recurrence is None:
                 reminder.status = ReminderStatus.SENT
             else:

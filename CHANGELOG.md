@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Advance a reminder only after the messenger accepts it. Failed sends and expired
+  reservations retry after 2, 5, 15, 60 and then 360 minutes. A crash after the send
+  but before acknowledgement can still result in a second notification.
 - Save a bank SMS, its transaction and its search index in one transaction. A failed
   index write no longer leaves a charge in `/spent`. Bank SMS use rule-based tags only.
 - Use the bank-sms-ir 0.3.2 release wheel. Keep negative balances and midnight times.
