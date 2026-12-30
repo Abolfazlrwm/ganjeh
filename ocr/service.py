@@ -29,12 +29,12 @@ def _run(command: list[str], data: bytes, deadline: float) -> bytes:
     ).stdout
 
 
-def read_image(data: bytes, deadline: float, *, layout: int = 6) -> str:
+def read_image(data: bytes, deadline: float, *, layout: int) -> str:
     command = ["/usr/bin/tesseract", "stdin", "stdout", "-l", "fas", "--psm", str(layout)]
     return _run(command, data, deadline).decode().strip()
 
 
-def recognize(data: bytes, *, layout: int = 6) -> tuple[str, bool]:
+def recognize(data: bytes, *, layout: int = 3) -> tuple[str, bool]:
     deadline = time.monotonic() + DURATION
     truncated = False
     if data.startswith(b"%PDF-"):

@@ -29,3 +29,19 @@ both sides; retain digits and punctuation. Character error rate is total edit
 distance divided by reference characters. Count all examples, including blank
 outputs. Measure subprocess CPU time, including PDF rendering but not fixture
 generation. Prefer the lower combined edit count; break ties with CPU time.
+
+## Recorded run
+
+[Actions run 52815745875](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52815745875)
+used Tesseract 5.5.0 on the six synthetic notes above. [Unmodified report](../eval/results/ocr-tesseract-fas.json).
+These are edit counts divided by the number of reference characters, not a
+percentage of documents recognized correctly. CPU times cover all six inputs.
+
+| Layout | PNG errors | PNG CPU (s) | PDF errors | PDF CPU (s) |
+|---|---:|---:|---:|---:|
+| Automatic (3) | 36/243 | 0.154563 | 100/243 | 1.004408 |
+| Single block (6) | 36/243 | 0.148799 | 127/243 | 0.853221 |
+
+Use automatic layout. It made fewer errors overall at higher CPU cost.
+PDF error counts are high even on clean text. Use OCR as a search aid, not
+as an authoritative transcript or a source of transaction amounts.

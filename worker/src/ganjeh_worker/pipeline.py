@@ -176,7 +176,7 @@ async def save_voice(
     return view, None
 
 
-async def _ocr(url: str, data: bytes) -> tuple[str, str | None]:
+async def _ocr(url: str, data: bytes) -> tuple[str, str]:
     try:
         text, truncated = await recognize(url, data)
     except OcrError:
@@ -185,13 +185,12 @@ async def _ocr(url: str, data: bytes) -> tuple[str, str | None]:
         return "", "متنی پیدا نشد. تصویر واضح‌تری بفرست یا متن را بنویس."
     if truncated:
         return text, "فقط بخشی از متن خوانده شد. برای ادامه، فایل را به بخش‌های کوچک‌تر تقسیم کن."
-    return text, None
+    return text, "متن خوانده‌شده، به‌ویژه اعداد را با تصویر اصلی تطبیق بده."
 
 
 async def save_photo(
     w: WorkerContext, user: UserContext, file: FileRef, caption: str, url: str
 ) -> tuple[ItemView | None, str]:
-    note: str | None
     try:
         data = await _download(w, user.platform, file)
     except FileTooLarge:
@@ -202,14 +201,14 @@ async def save_photo(
         text, note = await _ocr(url, data)
     if not text:
         saved = await save_text(w, user, caption, user.platform) if caption else None
-        return saved, note or "متن عکس را بنویس."
+        return saved, note
     item_id = await create(
         w, user, kind=ItemKind.PHOTO, source=user.platform, file_ref=file.file_id
     )
     view = await finalize(
         w, user, item_id, kind=ItemKind.PHOTO, body=f"{caption}\n\n{text}".strip()
     )
-    return view, note or "متن عکس را بررسی کن؛ ممکن است بعضی واژه‌ها درست خوانده نشده باشند."
+    return view, note
 
 
 async def save_pdf(
@@ -243,7 +242,7 @@ async def save_pdf(
         )
         return view, "متن PDF خوانده نشد. نسخه‌ی سالم و بدون رمز را بفرست."
     text = extracted.text
-    note = None
+    note: str | None = None
     if not text:
         if w.settings.ocr_base_url:
             text, note = await _ocr(w.settings.ocr_base_url, data)
