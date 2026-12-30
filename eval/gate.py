@@ -18,7 +18,7 @@ def main() -> None:
     report = json.loads(args.report.read_text("utf-8"))
     run = next(r for r in report["runs"] if r["name"] == KEYWORD)
     value = run["recall@5"]["mean"]
-    print(f"keyword Recall@5 = {value:.3f} (floor {args.min_recall5})")
+    print(f"keyword Recall@5 = {value} (floor {args.min_recall5})")
     if value < args.min_recall5:
         sys.exit(1)
 
