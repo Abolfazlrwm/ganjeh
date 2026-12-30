@@ -747,7 +747,7 @@ wheels = [
 
 [[package]]
 name = "ganjeh-api"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "api" }
 dependencies = [
     { name = "fastapi" },
@@ -766,7 +766,7 @@ requires-dist = [
 
 [[package]]
 name = "ganjeh-bot"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "bot" }
 dependencies = [
     { name = "fastapi" },
@@ -783,7 +783,7 @@ requires-dist = [
 
 [[package]]
 name = "ganjeh-core"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "core" }
 dependencies = [
     { name = "alembic" },
@@ -827,7 +827,7 @@ provides-extras = ["local-embeddings"]
 
 [[package]]
 name = "ganjeh-worker"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "worker" }
 dependencies = [
     { name = "ganjeh-bot" },
@@ -842,7 +842,7 @@ requires-dist = [
 
 [[package]]
 name = "ganjeh-workspace"
-version = "0.1.0"
+version = "0.2.0"
 source = { virtual = "." }
 dependencies = [
     { name = "ganjeh-api" },

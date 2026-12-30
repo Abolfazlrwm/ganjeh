@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "گنجه",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "minimum_chrome_version": "116",
   "description": "ذخیره‌ی لینک یا متن انتخابی، جست‌وجو در آرشیو شخصی و اصلاح چیدمان صفحه‌کلید فارسی",
   "permissions": ["activeTab", "scripting", "storage", "sidePanel"],

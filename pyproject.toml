@@ -1,6 +1,6 @@
 [project]
 name = "ganjeh-workspace"
-version = "0.1.0"
+version = "0.2.0"
 description = "Ganjeh (گنجه): a Persian-first second brain for Telegram and Bale — monorepo root"
 requires-python = ">=3.12"
 dependencies = [
