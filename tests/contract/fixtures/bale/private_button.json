@@ -1,0 +1,20 @@
+{
+  "update_id": 9200,
+  "callback_query": {
+    "id": "click-1",
+    "from": {
+      "id": 222,
+      "is_bot": false
+    },
+    "message": {
+      "message_id": 13,
+      "chat": {
+        "id": 222,
+        "type": "private"
+      },
+      "date": 1765180800,
+      "text": "متن ربات"
+    },
+    "data": "snooze:example"
+  }
+}

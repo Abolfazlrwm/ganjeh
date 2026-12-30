@@ -126,7 +126,30 @@ def test_same_intent_same_message_across_platforms() -> None:
         assert da == db, name
 
 
-# ---------------------------------------------------------------- webhooks
+def test_private_button(adapter: MessengerAdapter) -> None:
+    update = load(adapter.platform, "private_button")
+    message = adapter.parse_update(update)
+    assert message is not None
+    assert message.callback_id == "click-1"
+    assert message.callback_data == "snooze:example"
+    assert message.text == ""
+    assert IncomingMessage.from_dict(message.to_dict()) == message
+    update["callback_query"]["from"]["id"] += 1
+    assert adapter.parse_update(update) is None
+
+
+@respx.mock
+async def test_button_on_last_message_and_ack(adapter: MessengerAdapter) -> None:
+    route = respx.post(f"{adapter.base_url}/bot{TOKEN}/sendMessage").respond(json={"ok": True})
+    ack = respx.post(f"{adapter.base_url}/bot{TOKEN}/answerCallbackQuery").respond(
+        json={"ok": True}
+    )
+    await adapter.send_text(42, "سلام\n" * 1200, keyboard=[[("انصراف", "cancel:test")]])
+    assert "reply_markup" not in json.loads(route.calls[0].request.content)
+    markup = json.loads(route.calls[-1].request.content)["reply_markup"]
+    assert markup == {"inline_keyboard": [[{"text": "انصراف", "callback_data": "cancel:test"}]]}
+    await adapter.answer_callback("click-1")
+    assert json.loads(ack.calls.last.request.content) == {"callback_query_id": "click-1"}
 
 
 def test_telegram_webhook_uses_header_secret() -> None:
@@ -159,7 +182,7 @@ async def test_set_webhook_payloads_differ_by_platform() -> None:
     assert tg_body == {
         "url": "https://g.example/webhook/telegram",
         "secret_token": "abc",
-        "allowed_updates": ["message"],
+        "allowed_updates": ["message", "callback_query"],
     }
     bale_body = json.loads(bale_route.calls.last.request.content)
     assert bale_body == {"url": "https://g.example/webhook/bale/xyz"}  # no secret_token on Bale

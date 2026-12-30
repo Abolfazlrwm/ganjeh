@@ -28,6 +28,7 @@ import httpx
 from ganjeh_bot.models import FileRef, IncomingMessage, unix
 
 TEXT_LIMIT = 4096
+Keyboard = list[list[tuple[str, str]]]
 
 
 class BotApiError(Exception):
@@ -89,7 +90,6 @@ class MessengerAdapter(ABC):
     def __repr__(self) -> str:
         return f"{type(self).__name__}(token=<redacted>)"
 
-    # ---- incoming ------------------------------------------------------------
     @abstractmethod
     def _forward_info(self, message: Mapping[str, Any]) -> tuple[bool, Any]:
         """(is_forwarded, unix forward date or None)."""
@@ -98,10 +98,41 @@ class MessengerAdapter(ABC):
     def verify_webhook(self, headers: Mapping[str, str], path_secret: str | None) -> bool:
         """Constant-time check that a webhook call really comes from the platform."""
 
+    def _parse_callback(
+        self, update: Mapping[str, Any], callback: Mapping[str, Any]
+    ) -> IncomingMessage | None:
+        sender = callback.get("from")
+        message = callback.get("message")
+        data = callback.get("data")
+        if not isinstance(message, Mapping) or not isinstance(sender, Mapping):
+            return None
+        chat = message.get("chat")
+        if not isinstance(chat, Mapping) or chat.get("type") != "private":
+            return None
+        if not sender.get("id") or sender.get("is_bot") or chat.get("id") != sender["id"]:
+            return None
+        if not callback.get("id") or not message.get("message_id"):
+            return None
+        if not isinstance(data, str) or not 1 <= len(data.encode()) <= 64:
+            return None
+        return IncomingMessage(
+            platform=self.platform,
+            update_id=int(update["update_id"]),
+            message_id=int(message["message_id"]),
+            chat_id=int(chat["id"]),
+            user_id=int(sender["id"]),
+            date=unix(message.get("date", 0)),
+            callback_id=str(callback["id"]),
+            callback_data=data,
+        )
+
     def parse_update(self, update: Mapping[str, Any]) -> IncomingMessage | None:
+        callback = update.get("callback_query")
+        if isinstance(callback, Mapping):
+            return self._parse_callback(update, callback)
         message = update.get("message")
         if not isinstance(message, Mapping):
-            return None  # edits, callbacks, channel posts: not handled in v0.1
+            return None
         chat = message.get("chat") or {}
         sender = message.get("from") or {}
         if chat.get("type") != "private" or sender.get("is_bot"):
@@ -132,7 +163,6 @@ class MessengerAdapter(ABC):
             forward_date=unix(forward_ts) if forward_ts else None,
         )
 
-    # ---- outgoing ------------------------------------------------------------
     def _method_url(self, method: str) -> str:
         return f"{self.base_url}/bot{self._token}/{method}"
 
@@ -162,11 +192,29 @@ class MessengerAdapter(ABC):
             raise BotApiError(method, body.get("error_code"), str(body.get("description", "")))
         return body.get("result")
 
-    async def send_text(self, chat_id: int, text: str, reply_to: int | None = None) -> None:
-        for index, part in enumerate(split_text(text)):
+    async def answer_callback(self, callback_id: str) -> None:
+        await self.call("answerCallbackQuery", {"callback_query_id": callback_id})
+
+    async def send_text(
+        self,
+        chat_id: int,
+        text: str,
+        reply_to: int | None = None,
+        *,
+        keyboard: Keyboard | None = None,
+    ) -> None:
+        parts = split_text(text)
+        for index, part in enumerate(parts):
             payload: dict[str, Any] = {"chat_id": chat_id, "text": part}
             if reply_to and index == 0:
                 payload["reply_to_message_id"] = reply_to
+            if keyboard and index == len(parts) - 1:
+                payload["reply_markup"] = {
+                    "inline_keyboard": [
+                        [{"text": label, "callback_data": data} for label, data in row]
+                        for row in keyboard
+                    ]
+                }
             await self.call("sendMessage", payload)
 
     async def send_document(
@@ -198,6 +246,8 @@ class MessengerAdapter(ABC):
 
     async def get_updates(self, offset: int | None, timeout_s: int = 50) -> list[dict[str, Any]]:
         payload: dict[str, Any] = {"timeout": timeout_s}
+        if self.platform == "telegram":
+            payload["allowed_updates"] = ["message", "callback_query"]
         if offset is not None:
             payload["offset"] = offset
         result = await self.call("getUpdates", payload)
@@ -252,7 +302,7 @@ class TelegramAdapter(MessengerAdapter):
             {
                 "url": public_url.rstrip("/") + self.webhook_path(),
                 "secret_token": self.webhook_secret,
-                "allowed_updates": ["message"],
+                "allowed_updates": ["message", "callback_query"],
             },
         )
 

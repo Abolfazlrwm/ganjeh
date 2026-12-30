@@ -31,6 +31,8 @@ class IncomingMessage:
     photo: FileRef | None = None  # largest size
     forwarded: bool = False
     forward_date: datetime | None = None
+    callback_id: str | None = None
+    callback_data: str = ""
 
     def to_dict(self) -> dict[str, Any]:
         data = asdict(self)

@@ -9,8 +9,9 @@ import json
 import logging
 import secrets
 from collections.abc import Awaitable, Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 
+from ganjeh_bot.adapters import BotApiError
 from ganjeh_bot.models import IncomingMessage
 from ganjeh_core.answer import Source, answer
 from ganjeh_core.db.session import transaction
@@ -39,12 +40,19 @@ async def handle_message(w: WorkerContext, msg: IncomingMessage) -> None:
         return
     async with transaction(w.sessions) as session:
         user = await w.store.get_or_create_user(session, msg.platform, msg.user_id, msg.chat_id)
+    if msg.callback_id is not None:
+        try:
+            await adapter.answer_callback(msg.callback_id)
+        except BotApiError as exc:
+            logger.warning("callback acknowledgement failed (%s)", exc.code)
     reply = await _quota_check(w, user, msg)
     if reply is None:
         try:
             reply = await dispatch(w, user, msg)
-        except Exception:
-            logger.exception("message %s:%s failed", msg.platform, msg.update_id)
+        except Exception as exc:
+            logger.error(
+                "message %s:%s failed (%s)", msg.platform, msg.update_id, type(exc).__name__
+            )
             reply = "متأسفم، در پردازش این پیام خطایی رخ داد. دوباره امتحان کن."
     if reply:
         await adapter.send_text(msg.chat_id, reply, reply_to=msg.message_id)
@@ -63,7 +71,9 @@ async def _quota_check(w: WorkerContext, user: UserContext, msg: IncomingMessage
         and not (await w.limiter.daily(f"u{user.id}:ask", s.daily_quota_asks)).allowed
     ):
         return f"سهمیه‌ی امروزِ /ask در نسخه‌ی دمو ({num(s.daily_quota_asks)}) تمام شد. فردا دوباره امتحان کن یا گنجه را روی سرور خودت اجرا کن."
-    is_save = msg.command is None and not msg.text.startswith(SEARCH_PREFIXES)
+    is_save = (
+        msg.callback_id is None and msg.command is None and not msg.text.startswith(SEARCH_PREFIXES)
+    )
     if (
         is_save
         and s.daily_quota_items is not None
@@ -74,6 +84,8 @@ async def _quota_check(w: WorkerContext, user: UserContext, msg: IncomingMessage
 
 
 async def dispatch(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str | None:
+    if msg.callback_id is not None:
+        return await on_button(w, user, msg.callback_data)
     if msg.command is not None:
         handler = COMMANDS.get(msg.command)
         if handler is None:
@@ -378,23 +390,49 @@ async def cmd_export(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
     await w.adapters[msg.platform].send_document(msg.chat_id, "ganjeh-export.json", data, caption)
 
 
-async def cmd_delete_all(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
-    key = f"ganjeh:delete:{user.id}"
-    given = to_ascii_digits(msg.args.strip())
-    stored = await w.redis.get(key)
-    expected = stored.encode() if isinstance(stored, str) else stored
-    if given and expected is not None and secrets.compare_digest(given.encode(), expected):
-        await w.redis.delete(key)
-        async with transaction(w.sessions) as session:
-            count = await w.store.delete_all(session, user)
-        logger.info("user %s deleted all data", user.id)
-        return f"🧹 همه‌ی داده‌هایت ({num(count)} مورد، به‌همراه تراکنش‌ها، یادآورها و کلید رمزنگاری) برای همیشه حذف شد."
-    code = f"{secrets.randbelow(9000) + 1000}"
-    await w.redis.set(key, code.encode(), ex=300)
+_CONSUME_CONFIRMATION = """
+if redis.call('GET', KEYS[1]) ~= ARGV[1] then
+  return 0
+end
+return redis.call('DEL', KEYS[1])
+"""
+
+
+async def cmd_delete_all(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> None:
+    nonce = secrets.token_urlsafe(16)
+    await w.redis.set(f"ganjeh:delete:{user.id}", nonce, ex=300)
+    await w.adapters[msg.platform].send_text(
+        msg.chat_id,
+        "آرشیو، تراکنش‌ها، یادآورها و کلیدت از پایگاه داده‌ی جاری حذف می‌شوند. "
+        "نسخه‌های پشتیبان قبلی و تاریخچه‌ی پیام‌رسان باقی می‌مانند.\n"
+        "برای دریافت خروجی، اول /export را بفرست. تا ۵ دقیقه برای تأیید فرصت داری.",
+        keyboard=[[("انصراف", f"cancel:{nonce}"), ("حذف آرشیو", f"delete:{nonce}")]],
+    )
+
+
+async def on_button(w: WorkerContext, user: UserContext, data: str) -> str:
+    action, _, nonce = data.partition(":")
+    if action == "snooze":
+        reminder_id = await w.redis.getdel(f"ganjeh:snooze:{user.id}:{nonce}")
+        if reminder_id is not None:
+            due_at = datetime.now(UTC) + timedelta(minutes=10)
+            async with transaction(w.sessions) as session:
+                new_id = await w.store.snooze_reminder(session, user, int(reminder_id), due_at)
+            if new_id is not None:
+                return f"۱۰ دقیقه‌ی دیگر یادآوری می‌کنم. لغو: /cancel {num(new_id)}"
+        return "این دکمه دیگر فعال نیست. برای دیدن یادآورها /reminders را بفرست."
+    if action not in {"delete", "cancel"} or not nonce:
+        return "این دکمه معتبر نیست. /help را بفرست."
+    consume = w.redis.register_script(_CONSUME_CONFIRMATION)
+    if not await consume(keys=[f"ganjeh:delete:{user.id}"], args=[nonce]):
+        return "این درخواست دیگر فعال نیست. برای شروع دوباره /delete_all را بفرست."
+    if action == "cancel":
+        return "حذف لغو شد."
+    async with transaction(w.sessions) as session:
+        count = await w.store.delete_all(session, user)
     return (
-        "⚠️ این کار همه‌ی داده‌هایت را برای همیشه حذف می‌کند و برگشت‌پذیر نیست.\n"
-        f"اگر مطمئنی تا ۵ دقیقه این را بفرست:\n/delete_all {code}\n"
-        "(قبلش می‌توانی با /export نسخه‌ی پشتیبان بگیری.)"
+        f"آرشیو ({num(count)} مورد) و کلیدت از پایگاه داده‌ی جاری حذف شدند. "
+        "نسخه‌های پشتیبان قبلی و تاریخچه‌ی پیام‌رسان پاک نشدند."
     )
 
 

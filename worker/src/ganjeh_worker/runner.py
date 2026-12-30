@@ -6,10 +6,13 @@ import asyncio
 import contextlib
 import logging
 import os
+import secrets
 import socket
 from datetime import UTC, datetime
 
-from ganjeh_bot.adapters import BotApiError
+from redis.exceptions import RedisError
+
+from ganjeh_bot.adapters import BotApiError, Keyboard
 from ganjeh_bot.ingest import MESSAGE_JOB
 from ganjeh_bot.models import IncomingMessage
 from ganjeh_core.db.session import transaction
@@ -80,9 +83,19 @@ async def deliver_due_reminders(w: WorkerContext, now: datetime | None = None) -
             if user is None:
                 continue
         text = user.cipher.decrypt(delivery.text_ct, "reminder.text")
+        nonce = secrets.token_urlsafe(16)
+        keyboard: Keyboard | None = None
+        try:
+            await w.redis.set(f"ganjeh:snooze:{user.id}:{nonce}", delivery.id, ex=86400)
+        except RedisError:
+            logger.warning("snooze unavailable for reminder %s", delivery.id)
+        else:
+            keyboard = [[("۱۰ دقیقه بعد", f"snooze:{nonce}")]]
         try:
             async with asyncio.timeout(90):
-                await w.adapters[user.platform].send_text(user.chat_id, snippet_reminder(text))
+                await w.adapters[user.platform].send_text(
+                    user.chat_id, snippet_reminder(text), keyboard=keyboard
+                )
         except (BotApiError, TimeoutError) as exc:
             code = exc.code if isinstance(exc, BotApiError) else "timeout"
             logger.warning("reminder %s not delivered (%s)", delivery.id, code)

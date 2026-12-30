@@ -429,6 +429,23 @@ class Store:
             await session.flush()
         return claimed
 
+    async def snooze_reminder(
+        self, session: AsyncSession, ctx: UserContext, reminder_id: int, due_at: datetime
+    ) -> int | None:
+        text_ct = await session.scalar(
+            select(Reminder.text_ct).where(
+                Reminder.id == reminder_id,
+                Reminder.user_id == ctx.id,
+                Reminder.status != ReminderStatus.CANCELLED,
+                Reminder.sent_at.is_not(None),
+            )
+        )
+        if text_ct is None:
+            return None
+        return await self.add_reminder(
+            session, ctx, due_at, ctx.cipher.decrypt(text_ct, "reminder.text")
+        )
+
     async def cancel_reminder(
         self, session: AsyncSession, ctx: UserContext, reminder_id: int
     ) -> bool:
