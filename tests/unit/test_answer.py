@@ -1,5 +1,7 @@
 from datetime import UTC, datetime
 
+import pytest
+
 from ganjeh_core.answer import NOT_FOUND, Source, answer, build_prompt, clean_citations
 from ganjeh_core.providers.llm import LLMError
 
@@ -68,3 +70,18 @@ async def test_uncited_model_text_falls_back_to_numbered_evidence() -> None:
     missing = await answer("قسط", SOURCES, LLMStub(NOT_FOUND))
     assert missing.text == NOT_FOUND
     assert not missing.sources
+
+
+async def test_failed_completion_does_not_log_response_text(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class PrivateResponse:
+        name = "unavailable"
+
+        async def complete(self, system: str, user: str, *, max_tokens: int = 600) -> str:
+            raise LLMError("synthetic provider response")
+
+    result = await answer("قسط", SOURCES, PrivateResponse())
+    assert not result.used_llm
+    assert "LLMError" in caplog.text
+    assert "synthetic provider response" not in caplog.text

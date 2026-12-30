@@ -111,6 +111,6 @@ async def answer(question: str, sources: list[Source], llm: LLM | None) -> Answe
             if text and cited:
                 return Answer(text, sources, cited, used_llm=True)
         except LLMError as exc:
-            logger.warning("ask fell back to extractive mode: %s", exc)
+            logger.warning("ask fell back to extractive mode: %s", type(exc).__name__)
     lines = [f"[{s.number}] {snippet(s.text, 220)}" for s in sources[:3]]
     return Answer("\n".join(lines), sources, [s.number for s in sources[:3]], used_llm=False)

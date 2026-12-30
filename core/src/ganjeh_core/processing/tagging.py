@@ -90,5 +90,5 @@ async def auto_tags(kind: str, text: str, url: str | None, llm: LLM | None) -> l
             suggested = [t.strip(" #.\n") for t in re.split(r"[,،\n]", raw)]
             tags.extend(t for t in suggested if 0 < len(t) <= 24)
         except LLMError as exc:
-            logger.warning("llm tags skipped: %s", exc)
+            logger.warning("llm tags skipped: %s", type(exc).__name__)
     return list(dict.fromkeys(tags))[:8]

@@ -170,7 +170,7 @@ async def save_voice(
         )
         return view, "ویس بزرگ است. آن را در چند پیام کوتاه‌تر بفرست."
     except (TranscriptionError, BotApiError) as exc:
-        logger.warning("voice item %s not transcribed: %s", item_id, exc)
+        logger.warning("voice item %s not transcribed: %s", item_id, type(exc).__name__)
         view = await finalize(
             w, user, item_id, kind=ItemKind.VOICE, body=caption, error="stt_failed"
         )

@@ -1,10 +1,4 @@
-"""Logging that never records secrets or message content.
-
-* Bot tokens appear inside Bot API URLs (``/bot<TOKEN>/method``); a filter
-  redacts them from every record, and httpx's per-request INFO logs are
-  silenced.
-* Application code logs ids, kinds and error codes only — never text.
-"""
+"""Redact credentials and keep exception bodies out of application logs."""
 
 from __future__ import annotations
 
@@ -23,10 +17,15 @@ class RedactingFilter(logging.Filter):
     def filter(self, record: logging.LogRecord) -> bool:
         message = record.getMessage()
         cleaned = redact(message)
+        # A traceback may include SQL parameters or a provider's response body.
+        if record.exc_info:
+            kind = record.exc_info[0]
+            if kind is not None:
+                cleaned += f" ({kind.__name__})"
+            record.exc_info = None
+        record.exc_text = None
         if cleaned != message:
             record.msg, record.args = cleaned, None
-        if record.exc_text:
-            record.exc_text = redact(record.exc_text)
         return True
 
 

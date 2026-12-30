@@ -22,7 +22,7 @@ async def poll_forever(adapter: MessengerAdapter, queue: JobQueue, stop: asyncio
             updates = await adapter.get_updates(offset)
             backoff = 1.0
         except BotApiError as exc:
-            logger.warning("getUpdates failed on %s: %s", adapter.platform, exc)
+            logger.warning("getUpdates failed on %s (code %s)", adapter.platform, exc.code)
             await asyncio.sleep(backoff)
             backoff = min(backoff * 2, 60.0)
             continue

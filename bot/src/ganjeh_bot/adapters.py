@@ -189,7 +189,10 @@ class MessengerAdapter(ABC):
         except ValueError:
             raise BotApiError(method, response.status_code, "non-JSON response") from None
         if not body.get("ok"):
-            raise BotApiError(method, body.get("error_code"), str(body.get("description", "")))
+            code = body.get("error_code")
+            raise BotApiError(
+                method, code if isinstance(code, int) else response.status_code, "request rejected"
+            )
         return body.get("result")
 
     async def answer_callback(self, callback_id: str) -> None:

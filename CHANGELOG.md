@@ -14,6 +14,8 @@ All notable changes to this project are documented here. The format follows
   See the [synthetic comparison](eval/README.md) and [migration notes](docs/adr/0007-embedding-model.md).
 
 ### Fixed
+- Keep provider response descriptions and exception bodies out of application
+  logs. The operation, exception class or messenger status remain available.
 - Reserve a daily slot per imported message. Refuse oversized batches before
   writing any items. Optional `GANJEH_DAILY_QUOTA_LINKS` limits fetch attempts
   across direct and background links, without discarding saved URLs.
