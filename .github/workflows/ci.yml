@@ -66,6 +66,15 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --group dev
+      - name: Check out the v0.1.0 archive writer
+        uses: actions/checkout@v7
+        with:
+          ref: 560f4559a3c2e9f78cc20c390baa450ace8b67d3
+          path: .upgrade-baseline
+          sparse-checkout: core/src/ganjeh_core
+          persist-credentials: false
+      - name: Read a populated v0.1.0 archive after migration
+        run: uv run --no-sync python tests/integration/upgrade_archive.py
       - name: pytest
         run: uv run pytest --cov --cov-report=term --cov-report=xml
       - name: Coverage summary
