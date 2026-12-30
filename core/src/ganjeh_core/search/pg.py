@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Sequence
+from datetime import date
 
 from pgvector.sqlalchemy import Vector
 from sqlalchemy import BigInteger, bindparam, delete, select, text
@@ -29,7 +30,7 @@ from ganjeh_core.search.finglish import (
     respelling_terms,
 )
 from ganjeh_core.search.scoring import K1, B, ChunkHit, SearchHit, rrf_fuse, within_margin
-from ganjeh_core.store import UserContext, normalize_tag
+from ganjeh_core.store import UserContext, day_window, normalize_tag
 from ganjeh_core.text import term_frequencies
 
 _BM25_SQL = text(
@@ -59,6 +60,9 @@ _BM25_SQL = text(
     WHERE ct.user_id = :user_id
       AND (CAST(:tag AS bigint) IS NULL OR c.item_id IN (
             SELECT item_id FROM item_tags WHERE user_id = :user_id AND tag = :tag))
+      AND (CAST(:start_at AS timestamptz) IS NULL OR c.item_id IN (
+            SELECT id FROM items WHERE user_id = :user_id
+              AND created_at >= :start_at AND created_at < :end_at))
     GROUP BY ct.chunk_id, c.item_id
     ORDER BY score DESC, ct.chunk_id
     LIMIT :limit
@@ -125,15 +129,19 @@ class PgSearch:
         *,
         limit: int = 50,
         tag: str | None = None,
+        day: date | None = None,
     ) -> list[ChunkHit]:
         terms = [ctx.cipher.term_hash(t) for t in keyword_query_terms(query)]
         if not terms:
             return []
+        start, end = day_window(day) if day else (None, None)
         rows = await session.execute(
             _BM25_SQL,
             {
                 "user_id": ctx.id,
                 "terms": terms,
+                "start_at": start,
+                "end_at": end,
                 "k1": K1,
                 "b": B,
                 "limit": limit,
@@ -150,6 +158,7 @@ class PgSearch:
         *,
         limit: int = 50,
         tag: str | None = None,
+        day: date | None = None,
     ) -> list[ChunkHit]:
         if self.embedder is None:
             return []
@@ -163,6 +172,11 @@ class PgSearch:
             .order_by(distance, Chunk.id)
             .limit(limit)
         )
+        if day:
+            start, end = day_window(day)
+            stmt = stmt.join(Item, Item.id == Chunk.item_id).where(
+                Item.user_id == ctx.id, Item.created_at >= start, Item.created_at < end
+            )
         tag_hash = self._tag_hash(ctx, tag)
         if tag_hash is not None:
             stmt = stmt.where(
@@ -184,14 +198,15 @@ class PgSearch:
         *,
         limit: int = 10,
         tag: str | None = None,
+        day: date | None = None,
         mode: str = "hybrid",
     ) -> list[SearchHit]:
         keyword: list[ChunkHit] = []
         vector: list[ChunkHit] = []
         if mode in ("hybrid", "keyword"):
-            keyword = await self.keyword(session, ctx, query, tag=tag)
+            keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
         if mode in ("hybrid", "vector"):
-            vector = await self.vector(session, ctx, query, tag=tag)
+            vector = await self.vector(session, ctx, query, tag=tag, day=day)
         return rrf_fuse(keyword, vector, limit=limit, vector_weight=self.vector_weight)
 
     async def chunk_texts(

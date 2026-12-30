@@ -1,16 +1,11 @@
-"""Repository: every read/write of user data goes through here.
-
-All methods take a :class:`UserContext`, and every query filters on its
-``user_id`` — there is no code path that reads another user's rows. Content is
-encrypted on the way in and decrypted on the way out.
-"""
+"""Read and write archive content with a user-scoped cipher and row filters."""
 
 from __future__ import annotations
 
 import json
 from collections import Counter
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import date, datetime, time, timedelta
 from typing import Any, NamedTuple
 
 from sqlalchemy import delete, func, select, update
@@ -80,11 +75,15 @@ def normalize_tag(tag: str) -> str:
     return fold(tag).lstrip("#").replace(" ", "_").replace("\u200c", "_")
 
 
+def day_window(day: date) -> tuple[datetime, datetime]:
+    start = datetime.combine(day, time.min, tzinfo=TEHRAN)
+    return start, start + timedelta(days=1)
+
+
 class Store:
     def __init__(self, master: MasterKey) -> None:
         self.master = master
 
-    # ---- users -------------------------------------------------------------
     async def get_or_create_user(
         self, session: AsyncSession, platform: str, platform_user_id: int, chat_id: int
     ) -> UserContext:
@@ -124,7 +123,6 @@ class Store:
         await session.execute(delete(User).where(User.id == ctx.id))
         return count
 
-    # ---- items -------------------------------------------------------------
     async def create_item(
         self,
         session: AsyncSession,
@@ -199,9 +197,10 @@ class Store:
         )
 
     async def get_item(
-        self, session: AsyncSession, ctx: UserContext, item_id: int
+        self, session: AsyncSession, ctx: UserContext, item_id: int, *, lock: bool = False
     ) -> ItemView | None:
-        item = await session.scalar(select(Item).where(Item.id == item_id, Item.user_id == ctx.id))
+        stmt = select(Item).where(Item.id == item_id, Item.user_id == ctx.id)
+        item = await session.scalar(stmt.with_for_update() if lock else stmt)
         return None if item is None else self._view(ctx, item)
 
     async def get_items(
@@ -215,13 +214,26 @@ class Store:
         return {item.id: self._view(ctx, item) for item in rows}
 
     async def recent_items(
-        self, session: AsyncSession, ctx: UserContext, limit: int = 10
+        self,
+        session: AsyncSession,
+        ctx: UserContext,
+        limit: int = 10,
+        *,
+        tag: str | None = None,
+        day: date | None = None,
+        offset: int = 0,
     ) -> list[ItemView]:
+        stmt = select(Item).where(Item.user_id == ctx.id)
+        if tag:
+            tag_hash = ctx.cipher.term_hash(f"#{normalize_tag(tag)}")
+            stmt = stmt.join(ItemTag, ItemTag.item_id == Item.id).where(
+                ItemTag.user_id == ctx.id, ItemTag.tag == tag_hash
+            )
+        if day:
+            start, end = day_window(day)
+            stmt = stmt.where(Item.created_at >= start, Item.created_at < end)
         rows = await session.scalars(
-            select(Item)
-            .where(Item.user_id == ctx.id)
-            .order_by(Item.created_at.desc(), Item.id.desc())
-            .limit(limit)
+            stmt.order_by(Item.created_at.desc(), Item.id.desc()).offset(offset).limit(limit)
         )
         return [self._view(ctx, item) for item in rows]
 
@@ -241,7 +253,6 @@ class Store:
         )
         return result.first() is not None
 
-    # ---- tags --------------------------------------------------------------
     async def set_tags(
         self, session: AsyncSession, ctx: UserContext, item_id: int, tags: list[str]
     ) -> list[str]:
@@ -290,17 +301,8 @@ class Store:
     async def items_with_tag(
         self, session: AsyncSession, ctx: UserContext, tag: str, limit: int = 20
     ) -> list[ItemView]:
-        tag_hash = ctx.cipher.term_hash(f"#{normalize_tag(tag)}")
-        rows = await session.scalars(
-            select(Item)
-            .join(ItemTag, ItemTag.item_id == Item.id)
-            .where(ItemTag.user_id == ctx.id, ItemTag.tag == tag_hash)
-            .order_by(Item.created_at.desc())
-            .limit(limit)
-        )
-        return [self._view(ctx, item) for item in rows]
+        return await self.recent_items(session, ctx, limit, tag=tag) if tag else []
 
-    # ---- transactions ------------------------------------------------------
     async def add_transaction(
         self,
         session: AsyncSession,
@@ -461,7 +463,6 @@ class Store:
         )
         return result.first() is not None
 
-    # ---- export ------------------------------------------------------------
     async def export(self, session: AsyncSession, ctx: UserContext) -> dict[str, Any]:
         items = await session.scalars(
             select(Item).where(Item.user_id == ctx.id).order_by(Item.created_at, Item.id)

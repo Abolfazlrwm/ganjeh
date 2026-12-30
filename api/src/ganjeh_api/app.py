@@ -3,17 +3,19 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from typing import Any
 
-from fastapi import FastAPI, Response
+from fastapi import FastAPI, Request, Response
+from fastapi.staticfiles import StaticFiles
 from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import text
 
 from ganjeh_api.clients import Archive
 from ganjeh_api.mcp import mcp_router
+from ganjeh_api.web import ASSETS, web_router
 from ganjeh_bot.ingest import build_adapters
 from ganjeh_bot.webhook import build_router
 from ganjeh_core import __version__
@@ -54,9 +56,28 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.include_router(build_router(adapters, queue))
-    if settings.client_access:
+    if settings.client_access or settings.web_access:
         archive = Archive(settings, redis, engine)
-        app.include_router(mcp_router(archive))
+        if settings.client_access:
+            app.include_router(mcp_router(archive))
+        if settings.web_access:
+            app.include_router(web_router(archive))
+            app.mount("/app", StaticFiles(directory=ASSETS, html=True))
+
+        @app.middleware("http")
+        async def privacy(
+            request: Request, call_next: Callable[[Request], Awaitable[Response]]
+        ) -> Response:
+            response = await call_next(request)
+            if request.url.path.startswith(("/v1/", "/app/", "/mcp")):
+                response.headers["Cache-Control"] = "no-store"
+                response.headers["Referrer-Policy"] = "no-referrer"
+                response.headers["X-Content-Type-Options"] = "nosniff"
+                response.headers["Content-Security-Policy"] = (
+                    "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; "
+                    "form-action 'none'; object-src 'none'"
+                )
+            return response
 
     @app.get("/")
     async def root() -> dict[str, Any]:

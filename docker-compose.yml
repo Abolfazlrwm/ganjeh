@@ -67,6 +67,8 @@ services:
   api:
     <<: *app
     command: ["ganjeh-api", "serve"]
+    volumes:
+      - models:/data/models
     ports:
       - "127.0.0.1:8000:8000"
     healthcheck:

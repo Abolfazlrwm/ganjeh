@@ -18,6 +18,8 @@ from ganjeh_core.ratelimit import RateLimiter
 from ganjeh_core.search.pg import PgSearch
 from ganjeh_core.store import Store, UserContext
 
+COOKIE = "__Host-ganjeh"
+
 
 class Archive:
     def __init__(self, settings: Settings, redis: Redis, engine: AsyncEngine) -> None:
@@ -49,15 +51,25 @@ class Archive:
                 self._index = PgSearch(embedder, s.hybrid_vector_weight, s.vector_margin)
             return self._index
 
-    async def authorize(self, request: Request, scope: str) -> UserContext:
-        if request.headers.get("origin", self.origin) != self.origin:
+    def check_origin(self, request: Request) -> None:
+        if request.headers.get("origin") != self.origin:
             raise HTTPException(403)
-        scheme, _, grant = request.headers.get("authorization", "").partition(" ")
-        if scheme.lower() != "bearer":
-            raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})
+
+    async def authorize(self, request: Request, scope: str) -> UserContext:
+        if scope == "web":
+            self.check_origin(request)
+            grant = request.cookies.get(COOKIE, "")
+        else:
+            if "origin" in request.headers:
+                self.check_origin(request)
+            scheme, _, grant = request.headers.get("authorization", "").partition(" ")
+            if scheme.lower() != "bearer":
+                raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})
         user_id = await owner(self.redis, grant, scope)
         if user_id is None:
-            raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})
+            raise HTTPException(
+                401, headers={"WWW-Authenticate": "Bearer"} if scope != "web" else None
+            )
         decision = await self.limiter.take(f"client:{user_id}", capacity=20, refill_per_s=0.5)
         if not decision.allowed:
             raise HTTPException(429)
