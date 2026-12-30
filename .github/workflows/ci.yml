@@ -76,6 +76,8 @@ jobs:
         with:
           enable-cache: true
       - run: uv sync --all-packages --group eval
+      - name: Render the public keyword examples
+        run: uv run --no-sync python eval/build_demo.py /tmp/ganjeh-demo.html
       - name: Frozen benchmark checksums
         run: cd eval/data && sha256sum -c SHA256SUMS
       - name: Offline evaluation (keyword + hash vectors)
