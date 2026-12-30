@@ -32,5 +32,4 @@ packages = ["src/ganjeh_core"]
 local-embeddings = ["fastembed>=0.5"]
 
 [tool.uv.sources]
-# v0.1.0 (commit c49a994), fetched as an archive so builds need no git; uv.lock pins its hash
-bank-sms-ir = { url = "https://github.com/Abolfazlrwm/bank-sms-ir/archive/c49a994d07cc22aaee15a742c443db2524e5d850.tar.gz", subdirectory = "python" }
+bank-sms-ir = { url = "https://github.com/Abolfazlrwm/bank-sms-ir/releases/download/v0.3.2/bank_sms_ir-0.3.2-py3-none-any.whl" }
