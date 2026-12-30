@@ -80,6 +80,23 @@ jobs:
         run: cd eval/data && sha256sum -c SHA256SUMS
       - name: Offline evaluation (keyword + hash vectors)
         run: uv run python eval/run_eval.py --embedder none --embedder hash --out eval/results/ci.json
+      - name: Check fusion report without downloading a model
+        run: |
+          uv run --no-sync python eval/tune_fusion.py --embedder hash --out /tmp/fusion.json
+          uv run --no-sync python - <<'PY'
+          import json
+          from pathlib import Path
+          from ganjeh_core.config import DEFAULT_VECTOR_MARGIN, DEFAULT_VECTOR_WEIGHT
+
+          report = json.loads(Path("/tmp/fusion.json").read_text())
+          baseline = json.loads(Path("eval/results/ci.json").read_text())
+          assert report["sha256"] == baseline["sha256"]
+          assert report["dev_queries"] + report["test_queries"] == baseline["queries"]
+          assert report["vector_margin"] == baseline["vector_margin"] == DEFAULT_VECTOR_MARGIN
+          assert report["configured_weight"] == baseline["vector_weight"] == DEFAULT_VECTOR_WEIGHT
+          hybrid = next(row for row in baseline["runs"] if row["name"] == "ganjeh hybrid [hash]")
+          assert report["configured_all"]["recall@5"] == hybrid["recall@5"]["mean"]
+          PY
       - name: Gate on keyword Recall@5
         run: uv run python eval/gate.py eval/results/ci.json --min-recall5 0.78
 

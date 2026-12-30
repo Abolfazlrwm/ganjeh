@@ -1,0 +1,51 @@
+name: Compare retrieval models
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - model: intfloat/multilingual-e5-small
+            revision: "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+            label: multilingual-e5-small
+          - model: intfloat/multilingual-e5-base
+            revision: "d128750597153bb5987e10b1c3493a34e5a4502a"
+            label: multilingual-e5-base
+          - model: BAAI/bge-m3
+            revision: "5617a9f61b028005a4858fdac845db406aefb181"
+            label: bge-m3
+    env:
+      UV_FROZEN: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+      OMP_NUM_THREADS: "2"
+      MODEL: ${{ matrix.model }}
+      REVISION: ${{ matrix.revision }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Verify frozen inputs
+        working-directory: eval/data
+        run: sha256sum -c SHA256SUMS
+      - name: Install locked evaluation dependencies
+        run: uv sync --all-packages --group eval --extra local-embeddings
+      - name: Measure retrieval on CPU
+        run: >-
+          uv run --no-sync python eval/tune_fusion.py --embedder "local:$MODEL"
+          --revision "$REVISION" --out report.json
+      - uses: actions/upload-artifact@v6
+        with:
+          name: retrieval-${{ matrix.label }}
+          path: report.json
+          if-no-files-found: error
+          retention-days: 14

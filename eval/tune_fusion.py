@@ -1,82 +1,167 @@
-"""Choose the RRF vector weight on a dev split, report it on a held-out test split.
-
-Items with odd ids form the dev split, even ids the test split (queries follow
-their target item). Tuning and reporting on the same queries would overfit.
-
-    uv run --group eval python eval/tune_fusion.py --embedder local:intfloat/multilingual-e5-small
-"""
+"""Tune fusion on odd target IDs and report results on even IDs. No test queries enter selection."""
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
+import os
+import platform
+import time
+from collections import defaultdict
+from dataclasses import dataclass
+from importlib.metadata import version
 from pathlib import Path
+from random import Random
+from statistics import mean, median
 
-from persianeval.harness.bootstrap import bootstrap_ci
-from run_eval import DATA, build_embedder, load_jsonl
+from run_eval import BENCHMARK, DATA, build_embedder, dataset_hashes, load_jsonl
 
+from ganjeh_core.config import DEFAULT_VECTOR_MARGIN, DEFAULT_VECTOR_WEIGHT
+from ganjeh_core.providers.embeddings import FastEmbedProvider
 from ganjeh_core.search.memory import MemoryIndex
+from ganjeh_core.search.scoring import ChunkHit, rrf_fuse
 
 WEIGHTS = (0.5, 1.0, 1.5, 2.0, 3.0, 5.0)
 
 
-def evaluate(
-    index: MemoryIndex, queries: list[dict], ids: dict[str, int], mode: str
-) -> tuple[list[float], list[float]]:
-    recall5, rr = [], []
-    for q in queries:
-        ranking = [h.item_id for h in index.search(q["prompt"], limit=10, mode=mode)]
-        target = ids[q["expected"]]
-        rank = ranking.index(target) + 1 if target in ranking else None
-        recall5.append(1.0 if rank is not None and rank <= 5 else 0.0)
-        rr.append(1.0 / rank if rank else 0.0)
-    return recall5, rr
+@dataclass
+class Ranking:
+    target: int
+    keyword: list[ChunkHit]
+    vector: list[ChunkHit]
+
+    def rank(self, weight: float, mode: str = "hybrid") -> int | None:
+        hits = rrf_fuse(
+            self.keyword if mode != "vector" else [],
+            self.vector if mode != "keyword" else [],
+            limit=10,
+            vector_weight=weight,
+        )
+        return next((i for i, hit in enumerate(hits, 1) if hit.item_id == self.target), None)
+
+
+def metrics(rows: list[Ranking], weight: float, mode: str = "hybrid") -> dict:
+    ranks = [row.rank(weight, mode) for row in rows]
+    hits = sum(rank is not None and rank <= 5 for rank in ranks)
+    return {
+        "queries": len(rows),
+        "hits@5": hits,
+        "recall@5": hits / len(rows),
+        "mrr@10": mean(1 / rank if rank else 0.0 for rank in ranks),
+    }
+
+
+def recall_interval(rows: list[Ranking], weight: float) -> list[float]:
+    # Keep variants of the same target together when resampling.
+    groups: dict[int, list[bool]] = defaultdict(list)
+    for row in rows:
+        rank = row.rank(weight)
+        groups[row.target].append(rank is not None and rank <= 5)
+    counts = [(sum(values), len(values)) for values in groups.values()]
+    rng = Random(0)
+    recalls = []
+    for _ in range(2000):
+        sample = rng.choices(counts, k=len(counts))
+        recalls.append(sum(h for h, _ in sample) / sum(n for _, n in sample))
+    recalls.sort()
+    return [recalls[49], recalls[1949]]
+
+
+def pinned_provider(model: str, revision: str) -> FastEmbedProvider:
+    from huggingface_hub import snapshot_download  # noqa: PLC0415 - optional provider
+
+    model_path = snapshot_download(
+        repo_id=model,
+        revision=revision,
+        allow_patterns=[
+            "config.json",
+            "tokenizer.json",
+            "tokenizer_config.json",
+            "special_tokens_map.json",
+            "sentencepiece.bpe.model",
+            "onnx/model.onnx",
+            "onnx/model.onnx_data",
+            "onnx/Constant_7_attr__value",
+        ],
+    )
+    return FastEmbedProvider(model, model_path=model_path, threads=2)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--embedder", required=True)
+    parser.add_argument("--revision")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.revision and not args.embedder.startswith("local:"):
+        parser.error("Only local models accept --revision")
     corpus = load_jsonl(DATA / "corpus.jsonl")
     queries = load_jsonl(DATA / "queries.jsonl")
     ids = {row["id"]: i for i, row in enumerate(corpus)}
-    index = MemoryIndex(build_embedder(args.embedder))
+    provider = (
+        pinned_provider(args.embedder.removeprefix("local:"), args.revision)
+        if args.revision
+        else build_embedder(args.embedder)
+    )
+    if provider is None:
+        parser.error("Tuning requires vectors")
+    index = MemoryIndex(provider, vector_margin=DEFAULT_VECTOR_MARGIN)
+    start = time.perf_counter()
     for row in corpus:
         index.add(ids[row["id"]], row["text"])
+    index_seconds = time.perf_counter() - start
+    index.search(queries[0]["prompt"])
+    elapsed_ms = []
+    dev, test = [], []
+    distinct: dict[tuple[int, str], Ranking] = {}
+    for q in queries:
+        prompt = q["prompt"]
+        target = ids[q["expected"]]
+        start_ns = time.perf_counter_ns()
+        ranking = Ranking(target, index.keyword(prompt), index.vector(prompt))
+        ranking.rank(DEFAULT_VECTOR_WEIGHT)
+        elapsed_ms.append((time.perf_counter_ns() - start_ns) / 1_000_000)
+        split = dev if int(q["expected"].split("-")[1]) % 2 else test
+        split.append(ranking)
+        distinct.setdefault((target, prompt), ranking)
 
-    def split(q: dict) -> str:
-        return "dev" if int(q["expected"].split("-")[1]) % 2 else "test"
-
-    dev = [q for q in queries if split(q) == "dev"]
-    test = [q for q in queries if split(q) == "test"]
-    tuning = []
-    for weight in WEIGHTS:
-        index.vector_weight = weight
-        _, rr = evaluate(index, dev, ids, "hybrid")
-        tuning.append({"weight": weight, "dev_mrr": sum(rr) / len(rr)})
-        print(f"weight {weight:>4}: dev MRR {tuning[-1]['dev_mrr']:.3f}")
-    best = max(tuning, key=lambda row: (row["dev_mrr"], -abs(row["weight"] - 1)))["weight"]
-    index.vector_weight = best
+    tuning = [{"weight": w, **metrics(dev, w)} for w in WEIGHTS]
+    best = max(tuning, key=lambda r: (r["mrr@10"], -abs(r["weight"] - 1)))["weight"]
+    results = {mode: metrics(test, best, mode) for mode in ("keyword", "vector", "hybrid")}
+    results["hybrid"]["recall@5_ci95_by_target"] = recall_interval(test, best)
     report = {
+        "benchmark": BENCHMARK,
+        "data": "Synthetic only; original single-author queries and a contributed extension.",
+        "commit": os.getenv("GITHUB_SHA"),
+        "run_id": os.getenv("GITHUB_RUN_ID"),
+        "sha256": dataset_hashes("corpus.jsonl", "queries.jsonl"),
         "embedder": args.embedder,
+        "model_revision": args.revision,
+        "python": platform.python_version(),
+        "fastembed": version("fastembed") if args.embedder.startswith("local:") else None,
+        "threads": 2 if args.revision else None,
+        "documents": len(corpus),
         "dev_queries": len(dev),
         "test_queries": len(test),
+        "vector_margin": index.vector_margin,
         "tuning": tuning,
         "chosen_weight": best,
-        "test": {},
+        "test": results,
+        "all": metrics(dev + test, best),
+        "distinct_pairs": metrics(list(distinct.values()), best),
+        "configured_weight": DEFAULT_VECTOR_WEIGHT,
+        "configured_test": metrics(test, DEFAULT_VECTOR_WEIGHT),
+        "configured_all": metrics(dev + test, DEFAULT_VECTOR_WEIGHT),
+        "index_seconds": index_seconds,
+        "query_ms_median": median(elapsed_ms),
+        "query_ms_p95": sorted(elapsed_ms)[math.ceil(0.95 * len(elapsed_ms)) - 1],
     }
-    for mode in ("keyword", "vector", "hybrid"):
-        recall5, rr = evaluate(index, test, ids, mode)
-        report["test"][mode] = {
-            "recall@5": sum(recall5) / len(recall5),
-            "recall@5_ci95": bootstrap_ci(recall5, seed=0),
-            "mrr@10": sum(rr) / len(rr),
-            "mrr@10_ci95": bootstrap_ci(rr, seed=0),
-        }
-        print(
-            f"test {mode:8s} R@5 {report['test'][mode]['recall@5']:.3f}  MRR {report['test'][mode]['mrr@10']:.3f}"
-        )
+    if platform.system() == "Linux":
+        import resource  # noqa: PLC0415 - Linux reports peak RSS in KiB
+
+        report["peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    args.out.parent.mkdir(exist_ok=True, parents=True)
     args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 

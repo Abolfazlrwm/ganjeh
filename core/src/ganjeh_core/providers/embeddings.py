@@ -10,7 +10,6 @@ Adapted from Abolfazlrwm/docubot ``apps/common/ai/embeddings.py`` (MIT).
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import math
 import struct
@@ -61,6 +60,7 @@ class HashEmbedding:
 
 # Models fastembed does not ship in its catalogue but that have ONNX exports on HF.
 _CUSTOM_MODELS: dict[str, dict[str, Any]] = {
+    "BAAI/bge-m3": {"dim": 1024, "model_file": "onnx/model.onnx"},
     "intfloat/multilingual-e5-small": {"dim": 384, "model_file": "onnx/model.onnx"},
     "intfloat/multilingual-e5-base": {"dim": 768, "model_file": "onnx/model.onnx"},
 }
@@ -75,7 +75,15 @@ def _e5_prefixes(model: str) -> tuple[str, str]:
 class FastEmbedProvider:
     """Local ONNX embeddings. The model downloads once and is cached."""
 
-    def __init__(self, model: str, cache_dir: str | None = None, batch_size: int = 32) -> None:
+    def __init__(
+        self,
+        model: str,
+        cache_dir: str | None = None,
+        batch_size: int = 32,
+        *,
+        model_path: str | None = None,
+        threads: int | None = None,
+    ) -> None:
         from fastembed import TextEmbedding  # noqa: PLC0415 - optional dependency
 
         with _lock:
@@ -86,19 +94,31 @@ class FastEmbedProvider:
                 )
 
                 spec = _CUSTOM_MODELS[model]
-                with contextlib.suppress(ValueError):  # already registered in this process
+                supported = {row["model"].lower() for row in TextEmbedding.list_supported_models()}
+                if model.lower() not in supported:
+                    bge_m3 = model == "BAAI/bge-m3"
+                    options: dict[str, Any] = {}
+                    if bge_m3:
+                        options["additional_files"] = [
+                            "onnx/model.onnx_data",
+                            "onnx/Constant_7_attr__value",
+                        ]
+                        options["output_name"] = "dense_vecs"
                     TextEmbedding.add_custom_model(
                         model=model,
-                        pooling=PoolingType.MEAN,
+                        pooling=PoolingType.DISABLED if bge_m3 else PoolingType.MEAN,
                         normalization=True,
                         sources=ModelSource(hf=model),
                         dim=spec["dim"],
                         model_file=spec["model_file"],
+                        **options,
                     )
                 _registered.add(model)
         self.name = model
         self.batch_size = batch_size
-        self._model = TextEmbedding(model_name=model, cache_dir=cache_dir)
+        self._model = TextEmbedding(
+            model_name=model, cache_dir=cache_dir, specific_model_path=model_path, threads=threads
+        )
         self._query_prefix, self._passage_prefix = _e5_prefixes(model)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:

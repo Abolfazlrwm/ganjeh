@@ -3,6 +3,32 @@
 A frozen Persian retrieval benchmark that looks like a real *Saved Messages*
 archive, and the harness that scores Ganjeh on it.
 
+## Current protocol (v2)
+
+Use the manual **Compare retrieval models** workflow for E5 small, E5 base and
+BGE-M3. Each CPU job downloads one pinned revision and uploads only its report.
+The archive and prompts are synthetic, not user traffic. The original set was
+written by one author; the extension came from a second contributor. The split
+has been used before and is not a new blind test.
+
+Keep every row. The report also scores distinct (target, prompt) pairs to show
+the effect of repeated spellings. Tune on odd targets only (194 queries); report
+on even targets (192). The selected weight maximizes development MRR@10, with
+ties broken by distance to 1. The configured weight is scored separately. Both
+use the product's vector margin. The recall interval resamples target documents
+with their query variants, not independent queries.
+
+For a provisional 4 GiB host, budget 2 GiB peak process RSS and 250 ms warm p95.
+Among models inside both limits, prefer the smallest RSS within 0.01 development
+MRR@10 of the best eligible model. Do not use test scores to choose a model.
+Latency covers in-memory retrieval on two inference threads after one warm-up,
+not downloads, PostgreSQL, the messenger or the entire worker. Peak RSS includes
+loading and indexing. These are selection limits, not measured results.
+
+The offline CI gate checks keyword retrieval. It also compares hash-vector
+results from both evaluation entrypoints under the product defaults. Neither
+check measures the quality of a semantic model.
+
 ## Data
 
 | | |

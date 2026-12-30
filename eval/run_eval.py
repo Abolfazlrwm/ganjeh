@@ -14,6 +14,7 @@ Examples:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import platform
 import time
@@ -24,6 +25,7 @@ from typing import Any
 
 from persianeval.harness.bootstrap import bootstrap_ci, permutation_paired_p
 
+from ganjeh_core.config import DEFAULT_VECTOR_MARGIN, DEFAULT_VECTOR_WEIGHT
 from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider, HashEmbedding
 from ganjeh_core.search.memory import MemoryIndex
 from ganjeh_core.search.scoring import K1, B, idf
@@ -31,8 +33,11 @@ from ganjeh_core.search.scoring import K1, B, idf
 HERE = Path(__file__).parent
 DATA = HERE / "data"
 K_VALUES = (1, 5, 10)
-VECTOR_WEIGHT = 1.0
-VECTOR_MARGIN: float | None = None
+BENCHMARK = "ganjeh-fa-retrieval v2"
+
+
+def dataset_hashes(*names: str) -> dict[str, str]:
+    return {name: hashlib.sha256((DATA / name).read_bytes()).hexdigest() for name in names}
 
 
 def load_jsonl(path: Path) -> list[dict[str, Any]]:
@@ -115,7 +120,12 @@ def build_embedder(spec: str) -> EmbeddingProvider | None:
 
 
 def evaluate(
-    embedder_spec: str, corpus: list[dict[str, Any]], queries: list[dict[str, Any]]
+    embedder_spec: str,
+    corpus: list[dict[str, Any]],
+    queries: list[dict[str, Any]],
+    *,
+    vector_weight: float = DEFAULT_VECTOR_WEIGHT,
+    vector_margin: float | None = DEFAULT_VECTOR_MARGIN,
 ) -> list[Result]:
     ids = {row["id"]: index for index, row in enumerate(corpus)}
     variants = [q["metadata"]["variant"] for q in queries]
@@ -143,7 +153,7 @@ def evaluate(
         )
 
     embedder = build_embedder(embedder_spec)
-    index = MemoryIndex(embedder, vector_weight=VECTOR_WEIGHT, vector_margin=VECTOR_MARGIN)
+    index = MemoryIndex(embedder, vector_weight=vector_weight, vector_margin=vector_margin)
     start = time.perf_counter()
     for row in corpus:
         index.add(ids[row["id"]], row["text"])
@@ -179,19 +189,22 @@ def main() -> None:
     parser.add_argument(
         "--english", action="store_true", help="include the English (cross-lingual) query set"
     )
-    parser.add_argument("--vector-weight", type=float, default=1.0)
-    parser.add_argument("--vector-margin", type=float, default=None)
+    parser.add_argument("--vector-weight", type=float, default=DEFAULT_VECTOR_WEIGHT)
+    parser.add_argument("--vector-margin", type=float, default=DEFAULT_VECTOR_MARGIN)
     args = parser.parse_args()
-    global VECTOR_WEIGHT, VECTOR_MARGIN
-    VECTOR_WEIGHT, VECTOR_MARGIN = args.vector_weight, args.vector_margin
     corpus = load_jsonl(DATA / "corpus.jsonl")
-    queries = load_jsonl(DATA / "queries.jsonl")
+    query_files = ["queries.jsonl"]
     if args.finglish:
-        queries.extend(load_jsonl(DATA / "finglish.jsonl"))
+        query_files.append("finglish.jsonl")
     if args.english:
-        queries.extend(load_jsonl(DATA / "english.jsonl"))
+        query_files.append("english.jsonl")
+    queries = [q for name in query_files for q in load_jsonl(DATA / name)]
     report: dict[str, Any] = {
-        "benchmark": "ganjeh-fa-retrieval v1",
+        "benchmark": BENCHMARK,
+        "data": "Synthetic only; original single-author queries and a contributed extension.",
+        "sha256": dataset_hashes("corpus.jsonl", *query_files),
+        "vector_weight": args.vector_weight,
+        "vector_margin": args.vector_margin,
         "documents": len(corpus),
         "queries": len(queries),
         "variants": dict(Counter(q["metadata"]["variant"] for q in queries)),
@@ -200,7 +213,13 @@ def main() -> None:
     }
     all_results: dict[str, Result] = {}
     for spec in args.embedder or ["none", "hash"]:
-        for result in evaluate(spec, corpus, queries):
+        for result in evaluate(
+            spec,
+            corpus,
+            queries,
+            vector_weight=args.vector_weight,
+            vector_margin=args.vector_margin,
+        ):
             if result.name in all_results:
                 continue
             all_results[result.name] = result
