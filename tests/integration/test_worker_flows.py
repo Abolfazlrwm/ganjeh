@@ -535,3 +535,16 @@ async def test_consumer_keeps_reading_after_reply_failure(
 async def test_unknown_command_and_photo_without_caption(worker: WorkerContext) -> None:
     assert "نمی‌شناسم" in await say(worker, msg("/foo"))
     assert "OCR" in await say(worker, msg(photo=FileRef("P")))
+
+
+async def test_mcp_access_is_optional_and_revocable(worker: WorkerContext) -> None:
+    from ganjeh_core.access import owner
+
+    assert "فعال نیست" in await say(worker, msg("/mcp"))
+    worker.settings.client_access = True
+    worker.settings.public_url = "https://test.invalid"
+    response = await say(worker, msg("/mcp"))
+    grant = response.splitlines()[-1]
+    assert await owner(worker.redis, grant, "mcp") is not None
+    await say(worker, msg("/disconnect"))
+    assert await owner(worker.redis, grant, "mcp") is None

@@ -12,7 +12,11 @@ import re
 from dataclasses import dataclass
 from datetime import datetime
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ganjeh_core.providers.llm import LLM, LLMError
+from ganjeh_core.search.pg import PgSearch
+from ganjeh_core.store import Store, UserContext
 from ganjeh_core.text import snippet, to_ascii_digits
 
 logger = logging.getLogger(__name__)
@@ -44,6 +48,30 @@ class Answer:
     sources: list[Source]
     cited: list[int]
     used_llm: bool
+
+
+async def sources_for(
+    session: AsyncSession,
+    user: UserContext,
+    search: PgSearch,
+    store: Store,
+    question: str,
+    *,
+    limit: int = 6,
+) -> list[Source]:
+    hits = await search.search(session, user, question, limit=limit)
+    items = await store.get_items(session, user, [h.item_id for h in hits])
+    chunks = await search.chunk_texts(session, user, [h.chunk_id for h in hits])
+    sources: list[Source] = []
+    for hit in hits:
+        item = items.get(hit.item_id)
+        if item is not None and hit.chunk_id in chunks:
+            sources.append(
+                Source(
+                    len(sources) + 1, item.id, item.label(), item.created_at, chunks[hit.chunk_id]
+                )
+            )
+    return sources
 
 
 def build_prompt(question: str, sources: list[Source], max_chars: int = 1200) -> str:
@@ -78,7 +106,9 @@ async def answer(question: str, sources: list[Source], llm: LLM | None) -> Answe
         try:
             raw = await llm.complete(ASK_SYSTEM, build_prompt(question, sources), max_tokens=500)
             text, cited = clean_citations(raw, len(sources))
-            if text:
+            if text == NOT_FOUND:
+                return Answer(text, [], [], used_llm=True)
+            if text and cited:
                 return Answer(text, sources, cited, used_llm=True)
         except LLMError as exc:
             logger.warning("ask fell back to extractive mode: %s", exc)

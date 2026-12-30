@@ -16,7 +16,11 @@ DEFAULT_VECTOR_MARGIN = 0.03
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_prefix="GANJEH_", env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_prefix="GANJEH_",
+        env_file=".env",
+        env_file_encoding="utf-8",
+        extra="ignore",
+        env_ignore_empty=True,
     )
 
     # storage
@@ -25,6 +29,8 @@ class Settings(BaseSettings):
     master_key: SecretStr | None = Field(
         default=None, description="base64 of 32 random bytes; wraps every per-user data key"
     )
+
+    client_access: bool = False
 
     # messengers
     public_url: str | None = Field(default=None, description="https://host the webhooks live on")

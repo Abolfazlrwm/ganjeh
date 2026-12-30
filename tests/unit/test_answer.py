@@ -58,3 +58,13 @@ async def test_answer_falls_back_when_llm_fails() -> None:
 
 async def test_no_sources() -> None:
     assert (await answer("x", [], LLMStub("y"))).text == NOT_FOUND
+
+
+async def test_uncited_model_text_falls_back_to_numbered_evidence() -> None:
+    result = await answer("قسط", SOURCES, LLMStub("جواب بدون منبع [99]"))
+    assert not result.used_llm
+    assert result.cited == [1, 2]
+    assert "جواب بدون منبع" not in result.text
+    missing = await answer("قسط", SOURCES, LLMStub(NOT_FOUND))
+    assert missing.text == NOT_FOUND
+    assert not missing.sources

@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
 - A failed reply no longer stops a worker from processing the next message.
 
 ### Added
+- Optional read-only MCP endpoint for `search` and `ask`. Pair with `/mcp`, revoke
+  with `/disconnect`. The API rejects client requests unless explicitly enabled.
 - Confirm or cancel `/delete_all` in a private chat. Reminder notifications have a
   one-use ten-minute snooze that leaves recurring schedules alone. Re-register
   Telegram webhooks so they receive callback queries.

@@ -2,8 +2,8 @@
 # Telegram and Bale both accept port 443.
 {$GANJEH_DOMAIN} {
 	encode gzip
-	# only webhooks and health checks are exposed
-	@public path /webhook/* /healthz /readyz /
+	# Optional archive routes return 404 until enabled on the API.
+	@public path /webhook/* /healthz /readyz / /mcp
 	handle @public {
 		reverse_proxy api:8000
 	}
