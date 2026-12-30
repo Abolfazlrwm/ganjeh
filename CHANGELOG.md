@@ -7,6 +7,8 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Reindex the same title, summary, body and URL that were indexed on save. When
+  keyword and vector search find different passages, cite the larger RRF contribution.
 - Advance a reminder only after the messenger accepts it. Failed sends and expired
   reservations retry after 2, 5, 15, 60 and then 360 minutes. A crash after the send
   but before acknowledgement can still result in a second notification.

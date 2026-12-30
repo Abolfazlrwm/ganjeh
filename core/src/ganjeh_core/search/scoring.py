@@ -44,12 +44,7 @@ class SearchHit:
 
 
 def within_margin(hits: Sequence[ChunkHit], margin: float | None) -> list[ChunkHit]:
-    """Keep vector hits whose similarity is within ``margin`` of the best one.
-
-    A vector search always returns *something*; this drops the long tail of
-    unrelated items. 0.03 keeps 98.8% of relevant items on the benchmark
-    (multilingual-e5-small) while removing most unrelated ones.
-    """
+    """Keep vector hits within the requested similarity gap of the top result."""
     if margin is None or not hits:
         return list(hits)
     best = max(hit.score for hit in hits)
@@ -77,18 +72,22 @@ def rrf_fuse(
 ) -> list[SearchHit]:
     """Fuse two chunk rankings at item level (weighted RRF; keyword weight is 1)."""
     weights: dict[int, float] = defaultdict(float)
-    best_chunk: dict[int, int] = {}
+    best_chunk: dict[int, tuple[float, int]] = {}
     signals: dict[int, set[str]] = defaultdict(set)
     for name, ranking, weight in (("keyword", keyword, 1.0), ("vector", vector, vector_weight)):
         for rank, hit in enumerate(collapse_to_items(ranking), start=1):
-            weights[hit.item_id] += weight / (k + rank)
+            contribution = weight / (k + rank)
+            weights[hit.item_id] += contribution
             signals[hit.item_id].add(name)
-            best_chunk.setdefault(hit.item_id, hit.chunk_id)
+            # Both rankings can find the same document through different passages.
+            previous = best_chunk.get(hit.item_id)
+            if previous is None or contribution > previous[0]:
+                best_chunk[hit.item_id] = (contribution, hit.chunk_id)
     order = sorted(weights, key=lambda item: (-weights[item], item))[:limit]
     return [
         SearchHit(
             item_id=item,
-            chunk_id=best_chunk[item],
+            chunk_id=best_chunk[item][1],
             score=round(weights[item], 6),
             match="both" if len(signals[item]) > 1 else next(iter(signals[item])),
         )

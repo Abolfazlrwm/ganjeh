@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ganjeh_core.db.models import Chunk, ChunkTerm, Item, ItemTag
 from ganjeh_core.providers.embeddings import EmbeddingProvider
-from ganjeh_core.search.chunking import chunk_text
+from ganjeh_core.search.chunking import chunk_text, index_text
 from ganjeh_core.search.finglish import (
     keyword_query_terms,
     respell_for_vectors,
@@ -207,13 +207,14 @@ class PgSearch:
         items = await session.scalars(select(Item).where(Item.user_id == ctx.id))
         total = 0
         for item in items:
-            if item.body_ct is None:
-                continue
-            content = ctx.cipher.decrypt(item.body_ct, "item.body")
-            title = ctx.cipher.decrypt_optional(item.title_ct, "item.title")
-            total += await self.index_item(
-                session, ctx, item.id, f"{title}\n{content}" if title else content
+            read = ctx.cipher.decrypt_optional
+            content = index_text(
+                title=read(item.title_ct, "item.title"),
+                summary=read(item.summary_ct, "item.summary"),
+                body=read(item.body_ct, "item.body"),
+                url=read(item.url_ct, "item.url"),
             )
+            total += await self.index_item(session, ctx, item.id, content)
         return total
 
     @staticmethod

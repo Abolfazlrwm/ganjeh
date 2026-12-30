@@ -137,3 +137,15 @@ def test_vector_margin_drops_the_long_tail() -> None:
     assert [h.item_id for h in within_margin(hits, 0.03)] == [1, 2]
     assert within_margin(hits, None) == hits
     assert within_margin([], 0.03) == []
+
+
+def test_rrf_cites_the_strongest_passage_without_changing_document_ranks() -> None:
+    from ganjeh_core.search.scoring import ChunkHit, rrf_fuse
+
+    keyword = [ChunkHit(1, 7, 9.0), ChunkHit(2, 8, 2.0)]
+    vector = [ChunkHit(3, 8, 0.91), ChunkHit(4, 7, 0.88)]
+    hits = rrf_fuse(keyword, vector, limit=2, vector_weight=5)
+    assert [(h.item_id, h.chunk_id) for h in hits] == [(8, 3), (7, 4)]
+    assert hits[0].score == round(1 / 62 + 5 / 61, 6)
+    assert rrf_fuse(keyword, vector, limit=2)[0].chunk_id == 1
+    assert rrf_fuse(keyword[:1], vector[1:], limit=1)[0].chunk_id == 1

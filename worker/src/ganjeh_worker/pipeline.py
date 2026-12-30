@@ -23,6 +23,7 @@ from ganjeh_core.processing.summarize import summarize
 from ganjeh_core.processing.tagging import auto_tags
 from ganjeh_core.processing.telegram_export import ImportedMessage
 from ganjeh_core.providers.stt import TranscriptionError
+from ganjeh_core.search.chunking import index_text
 from ganjeh_core.store import ItemView, UserContext
 from ganjeh_worker.context import WorkerContext
 
@@ -49,7 +50,6 @@ async def finalize(
 ) -> ItemView:
     """Store processed content, tag it and (re)index it."""
     tags = await auto_tags(kind, f"{title or ''}\n{body}", url, w.llm)
-    index_text = "\n".join(part for part in (title, summary, body, url) if part)
     async with transaction(w.sessions) as session:
         await w.store.update_item(
             session,
@@ -63,7 +63,9 @@ async def finalize(
             url=url,
         )
         await w.store.add_tags(session, user, item_id, tags)
-        await w.search.index_item(session, user, item_id, index_text)
+        await w.search.index_item(
+            session, user, item_id, index_text(title=title, summary=summary, body=body, url=url)
+        )
         view = await w.store.get_item(session, user, item_id)
     if view is None:
         raise ItemGone(str(item_id))
@@ -256,7 +258,7 @@ async def _insert_message(
     if imported_at is not None:
         tags.append("واردشده")
     await w.store.set_tags(session, user, item_id, tags)
-    await w.search.index_item(session, user, item_id, "\n".join(p for p in (text, url) if p))
+    await w.search.index_item(session, user, item_id, index_text(body=text, url=url))
     return item_id
 
 

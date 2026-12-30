@@ -5,6 +5,16 @@ from __future__ import annotations
 from ganjeh_core.text import sentences
 
 
+def index_text(
+    *,
+    body: str | None,
+    title: str | None = None,
+    summary: str | None = None,
+    url: str | None = None,
+) -> str:
+    return "\n".join(part for part in (title, summary, body, url) if part)
+
+
 def chunk_text(text: str, max_chars: int = 800, overlap: int = 1) -> list[str]:
     """Greedy sentence packing; the last ``overlap`` sentences repeat in the next chunk.
 
