@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 from urllib.parse import urlsplit
 
 from fastapi import HTTPException, Request
@@ -60,8 +61,13 @@ class Archive:
             self.check_origin(request)
             grant = request.cookies.get(COOKIE, "")
         else:
-            if "origin" in request.headers:
-                self.check_origin(request)
+            origin = request.headers.get("origin")
+            if origin is not None:
+                if scope == "browser":
+                    if not re.fullmatch(r"chrome-extension://[a-p]{32}", origin):
+                        raise HTTPException(403)
+                else:
+                    self.check_origin(request)
             scheme, _, grant = request.headers.get("authorization", "").partition(" ")
             if scheme.lower() != "bearer":
                 raise HTTPException(401, headers={"WWW-Authenticate": "Bearer"})

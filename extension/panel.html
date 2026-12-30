@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>گنجه</title>
+  <link rel="stylesheet" href="panel.css">
+  <script type="module" src="panel.js"></script>
+</head>
+<body>
+  <header><h1>گنجه</h1><button id="forget" hidden>قطع اتصال</button></header>
+  <p id="notice" role="status"></p>
+  <section id="pairing">
+    <h2>اتصال به آرشیو</h2>
+    <p>دستور <bdi>/browser</bdi> را در چت خصوصی بفرست. فقط نشانی سرور خودت را وارد کن.</p>
+    <label>نشانی سرور<input id="server" type="url" dir="ltr" placeholder="https://example.org"></label>
+    <label>کلید موقت<input id="grant" type="password" dir="ltr" autocomplete="off" spellcheck="false"></label>
+    <button id="pair" class="primary">اتصال به این سرور</button>
+  </section>
+  <div id="connected" hidden>
+    <section>
+      <h2>جست‌وجو در آرشیو</h2>
+      <form id="search" autocomplete="off">
+        <input type="search" id="query" maxlength="500" required dir="auto" aria-label="عبارت جست‌وجو">
+        <button class="primary">جست‌وجو</button>
+      </form>
+      <ol id="hits"></ol>
+    </section>
+    <section>
+      <h2>ذخیره از زبانه‌ی فعال</h2>
+      <button id="page">لینک صفحه</button>
+      <button id="selection">متن انتخابی و لینک</button>
+      <form id="preview" autocomplete="off" hidden>
+        <p>نشانی و متن را بررسی کن. اگر اطلاعات خصوصی دارند، قبل از ارسال پاکشان کن.</p>
+        <label>نشانی<input type="url" id="url" dir="ltr" required maxlength="2048"></label>
+        <label>عنوان<input id="title" maxlength="300" dir="auto"></label>
+        <label>متن<textarea id="body" rows="4" maxlength="10000" dir="auto"></textarea></label>
+        <button class="primary">ذخیره در گنجه</button>
+        <button id="cancel" type="button">لغو</button>
+      </form>
+    </section>
+  </div>
+  <section>
+    <h2>اصلاح صفحه‌کلید</h2>
+    <p>بدون اتصال به سرور کار می‌کند. متن را اینجا وارد کن.</p>
+    <textarea dir="auto" id="layout" rows="3" spellcheck="false" aria-label="متن برای اصلاح چیدمان"></textarea>
+    <button id="fa">به فارسی</button>
+    <button id="en">به انگلیسی</button>
+  </section>
+</body>
+</html>

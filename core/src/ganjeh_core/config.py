@@ -32,6 +32,7 @@ class Settings(BaseSettings):
 
     client_access: bool = False
     web_access: bool = False
+    browser_access: bool = False
 
     # messengers
     public_url: str | None = Field(default=None, description="https://host the webhooks live on")

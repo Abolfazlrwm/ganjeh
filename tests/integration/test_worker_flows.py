@@ -605,3 +605,17 @@ async def test_ocr_failure_does_not_invent_an_empty_item(worker: WorkerContext) 
     reply = await say(worker, msg("رسید", platform="bale", document=document))
     assert "یادداشت ذخیره شد #۱" in reply
     assert "واضح‌تری" in reply
+
+
+async def test_browser_pairing_is_optional_and_revocable(worker: WorkerContext) -> None:
+    from ganjeh_core.access import owner
+
+    assert "فعال نیست" in await say(worker, msg("/browser"))
+    worker.settings.browser_access = True
+    worker.settings.public_url = "https://test.invalid"
+    response = await say(worker, msg("/browser"))
+    grant = response.splitlines()[-1]
+    assert await owner(worker.redis, grant, "browser") is not None
+    assert await owner(worker.redis, grant, "mcp") is None
+    await say(worker, msg("/disconnect"))
+    assert await owner(worker.redis, grant, "browser") is None

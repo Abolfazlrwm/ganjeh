@@ -388,6 +388,17 @@ async def cmd_import(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
     return replies.IMPORT_HELP
 
 
+async def cmd_browser(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
+    if not w.settings.browser_access or not w.settings.public_url:
+        return "افزونه روی این سرور فعال نیست. لینک یا متن را همین‌جا بفرست."
+    grant = await issue(w.redis, user.id, "browser", ttl=28800)
+    return (
+        "این کلید تا ۸ ساعت اجازه‌ی ذخیره و جست‌وجو می‌دهد. "
+        "فقط در افزونه‌ی گنجه واردش کن. برای لغو /disconnect را بفرست.\n"
+        f"{w.settings.public_url.rstrip('/')}\n{grant}"
+    )
+
+
 async def cmd_web(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
     if not w.settings.web_access or not w.settings.public_url:
         return "وب‌اپ روی این سرور فعال نیست. از /search استفاده کن."
@@ -484,6 +495,7 @@ COMMANDS: dict[str, Handler] = {
     "delete": cmd_delete,
     "import": cmd_import,
     "export": cmd_export,
+    "browser": cmd_browser,
     "web": cmd_web,
     "mcp": cmd_mcp,
     "disconnect": cmd_disconnect,

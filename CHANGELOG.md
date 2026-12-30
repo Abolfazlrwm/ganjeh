@@ -24,6 +24,8 @@ All notable changes to this project are documented here. The format follows
 - A failed reply no longer stops a worker from processing the next message.
 
 ### Added
+- Chromium side panel for reviewing and saving a page link or selection,
+  searching the paired archive and correcting the keyboard layout offline.
 - Optional Persian OCR for uploaded photos and PDFs with no extractable text.
   The [internal sidecar](docs/ocr.md) is off by default.
 - Optional web app for browsing, searching and editing an archive. Sign in with

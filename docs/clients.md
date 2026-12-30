@@ -35,3 +35,27 @@ the top 20 search matches. Edit tags on ready items and bodies on text notes up
 to 20,000 characters. Editing a note clears its old summary and replaces its
 search chunks in the same transaction. Deleting a bank message also deletes the
 associated transaction from the current database, not from prior backups.
+
+## Chromium side panel
+
+Set `GANJEH_BROWSER_ACCESS=true` on the API and worker. In Chrome 116 or later,
+open `chrome://extensions`, turn on developer mode and load [extension](../extension)
+unpacked. This is source for local installation, not a store listing.
+
+Send `/browser` in the private bot chat. Open the extension from the toolbar,
+enter only your own HTTPS server origin and the separate eight-hour grant, and
+approve access to that host. The grant lives in session storage, not sync or
+local storage. Disconnect in the panel to forget the host permission and the
+grant. `/disconnect` in the bot revokes grants on the server.
+
+On a normal web tab, click the extension icon, choose the page link or selected
+text, inspect the preview, and save. The extension strips the query string and
+fragment. The path, page title and selected text may still contain sensitive
+information; edit them before saving. The server indexes these fields without
+fetching the page. Saving counts toward the same daily quota as bot messages.
+The side panel can also read search excerpts; it cannot edit or delete items.
+
+The keyboard tool works before pairing and offline. Paste `sghl` and switch to
+Persian to get `سلام`. It maps the unshifted keys, not sounds or words. It does
+not read the clipboard. Run `node --test tests/browser.test.mjs` for the offline
+layout and URL checks.
