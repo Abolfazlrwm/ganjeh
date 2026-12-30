@@ -72,8 +72,9 @@ class Settings(BaseSettings):
     # limits
     max_file_mb: int = 20
     max_link_mb: int = 3
-    daily_quota_items: int | None = Field(default=None, description="per-user saves/day (demo)")
-    daily_quota_asks: int | None = Field(default=None, description="per-user /ask per day (demo)")
+    daily_quota_items: int | None = Field(default=None, ge=0)
+    daily_quota_links: int | None = Field(default=None, ge=0)
+    daily_quota_asks: int | None = Field(default=None, ge=0)
 
     log_level: str = "INFO"
 

@@ -114,6 +114,11 @@ async def _extract_link(w: WorkerContext, url: str) -> Extracted:
 async def process_link(
     w: WorkerContext, user: UserContext, item_id: int, url: str, note: str
 ) -> ItemView:
+    cap = w.settings.daily_quota_links
+    if cap is not None and not (await w.limiter.daily(f"u{user.id}:fetch", cap)).allowed:
+        return await finalize(
+            w, user, item_id, kind=ItemKind.LINK, body=note, url=url, error="link_quota"
+        )
     try:
         extracted = await _extract_link(w, url)
     except (FetchError, PdfError) as exc:

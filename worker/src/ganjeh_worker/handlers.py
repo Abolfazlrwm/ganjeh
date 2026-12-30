@@ -10,8 +10,9 @@ import logging
 import secrets
 from collections.abc import Awaitable, Callable
 from datetime import UTC, datetime, timedelta
+from itertools import islice
 
-from ganjeh_bot.adapters import BotApiError
+from ganjeh_bot.adapters import BotApiError, FileTooLarge
 from ganjeh_bot.models import FileRef, IncomingMessage
 from ganjeh_core.access import issue, revoke
 from ganjeh_core.answer import answer, sources_for
@@ -59,9 +60,16 @@ async def handle_message(w: WorkerContext, msg: IncomingMessage) -> None:
         await adapter.send_text(msg.chat_id, reply, reply_to=msg.message_id)
 
 
+def _is_export(document: FileRef | None) -> bool:
+    return document is not None and (
+        document.mime_type == "application/json"
+        or (document.file_name or "").lower().endswith(".json")
+    )
+
+
 async def _quota_check(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str | None:
     s = w.settings
-    if s.daily_quota_items is None and s.daily_quota_asks is None:
+    if s.daily_quota_items is None and s.daily_quota_asks is None and s.daily_quota_links is None:
         return None
     burst = await w.limiter.take(f"u{user.id}", capacity=20, refill_per_s=0.2)
     if not burst.allowed:
@@ -72,15 +80,19 @@ async def _quota_check(w: WorkerContext, user: UserContext, msg: IncomingMessage
         and not (await w.limiter.daily(f"u{user.id}:ask", s.daily_quota_asks)).allowed
     ):
         return f"سهمیه‌ی امروزِ /ask در نسخه‌ی دمو ({num(s.daily_quota_asks)}) تمام شد. فردا دوباره امتحان کن یا گنجه را روی سرور خودت اجرا کن."
+    media = msg.document is not None or msg.voice is not None or msg.photo is not None
     is_save = (
-        msg.callback_id is None and msg.command is None and not msg.text.startswith(SEARCH_PREFIXES)
+        msg.callback_id is None
+        and msg.command is None
+        and not _is_export(msg.document)
+        and (media or not msg.text.startswith(SEARCH_PREFIXES))
     )
     if (
         is_save
         and s.daily_quota_items is not None
         and not (await w.limiter.daily(f"u{user.id}:save", s.daily_quota_items)).allowed
     ):
-        return f"سهمیه‌ی ذخیره‌ی امروز در نسخه‌ی دمو ({num(s.daily_quota_items)} مورد) تمام شد."
+        return f"سهمیه‌ی امروز ({num(s.daily_quota_items)} مورد) تمام شد. فردا دوباره امتحان کن."
     return None
 
 
@@ -115,7 +127,11 @@ async def dispatch(w: WorkerContext, user: UserContext, msg: IncomingMessage) ->
     if urls := find_urls(text):
         note = text.replace(urls[0], "").strip()
         view = await pipeline.save_link(w, user, urls[0], note, msg.platform)
-        extra = "⚠️ صفحه خوانده نشد؛ خود لینک ذخیره شد." if view.error else ""
+        extra = ""
+        if view.error == "link_quota":
+            extra = "سهمیه‌ی خواندن لینک امروز تمام شد. برای ثبت متن، آن را جداگانه بفرست."
+        elif view.error:
+            extra = "صفحه خوانده نشد. برای جست‌وجوی متن، آن را جداگانه بفرست."
         return replies.saved(view, extra)
     view = await pipeline.save_text(w, user, text, msg.platform)
     if msg.photo is not None:
@@ -137,6 +153,8 @@ async def on_document(w: WorkerContext, user: UserContext, msg: IncomingMessage)
     assert doc is not None
     name = (doc.file_name or "").lower()
     mime = doc.mime_type or ""
+    if _is_export(doc):
+        return await on_import(w, user, msg)
     if w.settings.ocr_base_url and (
         mime in {"image/jpeg", "image/png"} or name.endswith((".jpg", ".jpeg", ".png"))
     ):
@@ -144,8 +162,6 @@ async def on_document(w: WorkerContext, user: UserContext, msg: IncomingMessage)
     if mime == "application/pdf" or name.endswith(".pdf"):
         view, note = await pipeline.save_pdf(w, user, doc, msg.text, msg.platform)
         return replies.saved(view, note or "")
-    if name.endswith(".json") or mime == "application/json":
-        return await on_import(w, user, msg)
     if msg.text:
         view = await pipeline.save_text(w, user, normalize(msg.text), msg.platform)
         return replies.saved(
@@ -156,22 +172,35 @@ async def on_document(w: WorkerContext, user: UserContext, msg: IncomingMessage)
 
 async def on_import(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
     assert msg.document is not None
-    data = await w.adapters[msg.platform].download(
-        msg.document, max_bytes=w.settings.max_file_mb * 1024 * 1024
-    )
     try:
-        messages = list(parse_export(data))[:MAX_IMPORT_MESSAGES]
+        data = await w.adapters[msg.platform].download(
+            msg.document, max_bytes=w.settings.max_file_mb * 1024 * 1024
+        )
+    except FileTooLarge:
+        return "فایل بزرگ است. بازه‌ی کوتاه‌تری از پیام‌ها را خروجی بگیر."
+    try:
+        messages = list(islice(parse_export(data), MAX_IMPORT_MESSAGES + 1))
     except ExportFormatError:
         return "این فایل خروجی JSON تلگرام نیست.\n\n" + replies.IMPORT_HELP
     if not messages:
-        return "پیامی برای واردکردن پیدا نشد."
+        return "پیامی پیدا نشد. یک خروجی دارای پیام متنی بفرست."
+    if len(messages) > MAX_IMPORT_MESSAGES:
+        return f"فایل بیشتر از {num(MAX_IMPORT_MESSAGES)} پیام دارد. بازه‌ی کوتاه‌تری را خروجی بگیر."
+    limit = w.settings.daily_quota_items
+    if limit is not None:
+        decision = await w.limiter.daily(f"u{user.id}:save", limit, count=len(messages))
+        if not decision.allowed:
+            return (
+                f"سهمیه‌ی امروز برای این فایل کافی نیست. {num(int(decision.remaining))} مورد مانده است. "
+                "چیزی وارد نشد. خروجی کوچک‌تری بفرست یا فردا دوباره امتحان کن."
+            )
     items, links, transactions = await pipeline.import_messages(w, user, messages, "import")
-    lines = [f"📥 {num(items)} مورد از آرشیو تلگرام وارد شد."]
+    lines = [f"{num(items)} مورد از آرشیو تلگرام وارد شد."]
     if links:
-        lines.append(f"🔗 {num(links)} لینک در پس‌زمینه خوانده و خلاصه می‌شود.")
+        lines.append(f"{num(links)} لینک در صف بررسی است. خواندن صفحه‌ها به سهمیه‌ی سرور بستگی دارد.")
     if transactions:
-        lines.append(f"💳 {num(transactions)} پیامک بانکی به تراکنش تبدیل شد.")
-    lines.append("حالا امتحان کن: /search یا /ask")
+        lines.append(f"{num(transactions)} پیامک بانکی به تراکنش تبدیل شد.")
+    lines.append("برای دیدن پیام‌ها /recent را بفرست.")
     return "\n".join(lines)
 
 

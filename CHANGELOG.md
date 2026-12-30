@@ -12,6 +12,9 @@ All notable changes to this project are documented here. The format follows
   See the [synthetic comparison](eval/README.md) and [migration notes](docs/adr/0007-embedding-model.md).
 
 ### Fixed
+- Reserve a daily slot per imported message. Refuse oversized batches before
+  writing any items. Optional `GANJEH_DAILY_QUOTA_LINKS` limits fetch attempts
+  across direct and background links, without discarding saved URLs.
 - Reindex the same title, summary, body and URL that were indexed on save. When
   keyword and vector search find different passages, cite the larger RRF contribution.
 - Advance a reminder only after the messenger accepts it. Failed sends and expired
