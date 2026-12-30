@@ -13,7 +13,8 @@ from datetime import UTC, datetime, timedelta
 
 from ganjeh_bot.adapters import BotApiError
 from ganjeh_bot.models import IncomingMessage
-from ganjeh_core.answer import Source, answer
+from ganjeh_core.access import issue, revoke
+from ganjeh_core.answer import answer, sources_for
 from ganjeh_core.db.session import transaction
 from ganjeh_core.jalali import MONTHS, TEHRAN, month_bounds, today_jalali
 from ganjeh_core.processing.finance import format_toman, parse_bank_sms
@@ -215,26 +216,16 @@ async def cmd_ask(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> 
     if not question:
         return "بعد از /ask سؤالت را بنویس. مثلاً: /ask رمز وای‌فای کافه چی بود؟"
     async with w.sessions() as session:
-        hits = await w.search.search(session, user, question, limit=6)
-        items = await w.store.get_items(session, user, [h.item_id for h in hits])
-        chunks = await w.search.chunk_texts(session, user, [h.chunk_id for h in hits])
-    sources = [
-        Source(
-            n,
-            hit.item_id,
-            items[hit.item_id].label(),
-            items[hit.item_id].created_at,
-            chunks[hit.chunk_id],
-        )
-        for n, hit in enumerate(
-            (h for h in hits if h.item_id in items and h.chunk_id in chunks), start=1
-        )
-    ]
+        sources = await sources_for(session, user, w.search, w.store, question)
     result = await answer(question, sources, w.llm)
     if not result.sources:
         return result.text
     if not result.used_llm:
-        lines = ["🔎 مدل زبانی روی این سرور فعال نیست؛ مرتبط‌ترین موارد آرشیوت:"]
+        lines = [
+            "پاسخ مستند نگرفتم. بخش‌های مرتبط آرشیوت:"
+            if w.llm
+            else "مدل زبانی روی این سرور فعال نیست؛ مرتبط‌ترین موارد آرشیوت:"
+        ]
         for source in result.sources[:3]:
             lines.append(
                 f"[{num(source.number)}] {snippet(source.text, 200)} — {replies.item_ref(source.item_id)}"
@@ -382,6 +373,22 @@ async def cmd_import(w: WorkerContext, user: UserContext, msg: IncomingMessage) 
     return replies.IMPORT_HELP
 
 
+async def cmd_mcp(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
+    if not w.settings.client_access or not w.settings.public_url:
+        return "اتصال به برنامه‌های دیگر روی این سرور فعال نیست. از /search استفاده کن."
+    grant = await issue(w.redis, user.id, "mcp", ttl=86400)
+    return (
+        "این کلید تا ۲۴ ساعت اجازه‌ی جست‌وجو و خواندن آرشیوت را می‌دهد. "
+        "فقط در برنامه‌ی مورداعتمادت واردش کن. برای لغو /disconnect را بفرست.\n"
+        f"{w.settings.public_url.rstrip('/')}/mcp\n{grant}"
+    )
+
+
+async def cmd_disconnect(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
+    await revoke(w.redis, user.id)
+    return "دسترسی برنامه‌های متصل لغو شد."
+
+
 async def cmd_export(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> None:
     async with w.sessions() as session:
         dump = await w.store.export(session, user)
@@ -451,5 +458,7 @@ COMMANDS: dict[str, Handler] = {
     "delete": cmd_delete,
     "import": cmd_import,
     "export": cmd_export,
+    "mcp": cmd_mcp,
+    "disconnect": cmd_disconnect,
     "delete_all": cmd_delete_all,
 }
