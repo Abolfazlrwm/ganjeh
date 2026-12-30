@@ -1,97 +1,72 @@
 <!doctype html>
 <html lang="fa" dir="rtl">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>گنجه · Ganjeh — حافظه‌ی دوم فارسی برای تلگرام و بله</title>
-<meta name="description" content="هر چیزی را در تلگرام یا بله بفرست؛ گنجه نگهش می‌دارد و به فارسی پیدایش می‌کند. متن‌باز، رمزنگاری‌شده، قابل نصب روی سرور خودت.">
-<meta property="og:title" content="Ganjeh · گنجه">
-<meta property="og:description" content="A Persian-first second brain for Telegram and Bale. Open source, encrypted, self-hostable.">
-<meta property="og:image" content="demo.png">
-<link rel="preconnect" href="https://cdn.jsdelivr.net">
-<link href="https://cdn.jsdelivr.net/gh/rastikerdar/vazirmatn@v33.003/Vazirmatn-font-face.css" rel="stylesheet">
-<style>
-:root { --bg:#0e1621; --card:#17212b; --text:#e9eef3; --muted:#8fa3b8; --accent:#f6b93b; --link:#6ab3f3; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font-family:Vazirmatn, Tahoma, "Segoe UI", sans-serif; line-height:1.9; }
-a { color:var(--link); }
-.wrap { max-width:1040px; margin:0 auto; padding:32px 20px 60px; }
-header { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
-.brand { font-size:22px; font-weight:800; } .brand span { color:var(--accent); }
-.hero { display:grid; grid-template-columns: 1.15fr .85fr; gap:36px; align-items:center; margin-top:28px; }
-h1 { font-size:40px; line-height:1.4; margin:0 0 12px; }
-.lead { color:var(--muted); font-size:18px; }
-.cta { display:flex; gap:12px; flex-wrap:wrap; margin:22px 0; }
-.btn { padding:10px 18px; border-radius:12px; text-decoration:none; font-weight:700; background:var(--card); color:var(--text); border:1px solid #243446; }
-.btn.primary { background:var(--accent); color:#1b1b1b; border-color:var(--accent); }
-.demo { margin:0; } .demo figcaption { margin:10px auto; max-width:380px; font-size:13px; color:var(--muted); }
-.demo img { width:100%; max-width:380px; border-radius:18px; box-shadow:0 20px 60px #0008; display:block; margin:auto; }
-.grid { display:grid; grid-template-columns:repeat(3,1fr); gap:16px; margin-top:48px; }
-.card { background:var(--card); border-radius:16px; padding:18px; }
-.card b { display:block; margin-bottom:4px; }
-.card p { margin:0; color:var(--muted); font-size:15px; }
-.numbers { margin-top:48px; background:var(--card); border-radius:16px; padding:20px; }
-table { width:100%; border-collapse:collapse; } td, th { padding:8px; border-bottom:1px solid #243446; text-align:right; }
-code, pre { direction:ltr; text-align:left; font-family:Consolas, monospace; }
-pre { background:#0b121a; border-radius:12px; padding:14px; overflow:auto; }
-footer { margin-top:48px; color:var(--muted); font-size:14px; }
-.en { direction:ltr; text-align:left; color:var(--muted); font-family:"Segoe UI", system-ui, sans-serif; }
-@media (max-width: 800px) { .hero { grid-template-columns:1fr; } .grid { grid-template-columns:1fr; } h1 { font-size:30px; } }
-</style>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>گنجه | جست‌وجو در یادداشت‌های فارسی</title>
+  <meta name="description" content="چند جست‌وجوی نمونه در گنجه، آرشیو شخصی برای تلگرام و بله. بدون ورود یا ارسال پیام.">
+  <style>
+    :root { color-scheme: light; --ink: #162e32; --green: #086656; --line: #cdded7; --dull: #49615f; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f6f6ef; color: var(--ink); font: 17px/1.95 Tahoma, system-ui, sans-serif; }
+    main, header, footer { max-width: 66rem; margin: auto; padding: 1.5rem clamp(1rem, 5vw, 3rem); }
+    header, nav, footer { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; }
+    header, footer { justify-content: space-between; }
+    header strong { font-size: 1.6rem; border-inline-start: .35rem double; padding-inline-start: .6rem; }
+    a, small, header strong { color: var(--green); }
+    a { text-underline-offset: .3rem; }
+    a:focus-visible, summary:focus-visible { outline: 3px solid #b34c12; outline-offset: 4px; }
+    h1 { font-size: clamp(2rem, 4vw, 3.1rem); line-height: 1.55; margin-block: .5rem 1rem; }
+    h2 { font-size: 1.25rem; margin: 0; }
+    p, footer, summary span { color: var(--dull); }
+    p { margin: .5rem 0 1.25rem; }
+    main { display: grid; grid-template-columns: 1fr 1.2fr; gap: 3rem; align-items: start; }
+    article { background: white; border: 1px solid var(--line); border-radius: 1.3rem; padding: 1.4rem; }
+    details { border-top: 1px solid var(--line); }
+    summary { cursor: pointer; padding: .75rem 0; color: var(--green); }
+    bdi { font-weight: bold; }
+    summary span { display: block; margin-inline-start: 1.35rem; font-size: .86rem; }
+    details section { background: #eaf4ee; border-radius: .8rem; padding: .85rem 1rem; margin-bottom: .85rem; }
+    ol { list-style-type: persian; margin: .2rem; padding-inline-start: 1.25rem; }
+    li + li { margin-top: .65rem; }
+    aside { border-inline-start: 3px solid #ad531d; padding-inline-start: 1rem; margin-top: 2rem; }
+    aside, article > p, nav, footer { font-size: .91rem; }
+    footer { border-top: 1px solid var(--line); }
+    @media (max-width: 48rem) {
+      main { grid-template-columns: 1fr; gap: 1.5rem; padding-block-start: .25rem; }
+      article { padding: 1rem; }
+    }
+  </style>
 </head>
-<body><div class="wrap">
-<header>
-  <div class="brand">🗂️ گنجه <span>Ganjeh</span></div>
-  <nav><a href="https://github.com/Abolfazlrwm/ganjeh">GitHub</a> · <a href="https://github.com/Abolfazlrwm/ganjeh/blob/main/README.md">English</a></nav>
-</header>
-
-<section class="hero">
-  <div>
-    <h1>هر چیزی را بفرست،<br>به فارسی پیدایش کن.</h1>
-    <p class="lead">«Saved Messages» را دفترچه‌ی یادداشت کرده‌ای؟ گنجه یادداشت، لینک، ویس، PDF و پیامک بانکی‌ات را در تلگرام و بله نگه می‌دارد،
-    برچسب می‌زند و با جستجوی فارسی واقعی پیدا می‌کند. می‌توانی از آرشیو خودت سؤال بپرسی و جوابی با ارجاع به منبع بگیری.</p>
-    <div class="cta">
-      <a class="btn primary" id="bot-telegram" href="https://github.com/Abolfazlrwm/ganjeh#quick-start">ربات تلگرام (به‌زودی)</a>
-      <a class="btn" id="bot-bale" href="https://github.com/Abolfazlrwm/ganjeh#quick-start">بازوی بله (به‌زودی)</a>
-      <a class="btn" href="https://github.com/Abolfazlrwm/ganjeh">نصب روی سرور خودت</a>
+<body>
+  <header>
+    <strong>گنجه</strong>
+    <nav aria-label="پیوندهای گنجه">
+      <a href="https://github.com/Abolfazlrwm/ganjeh/blob/main/README.fa.md">راهنمای نصب</a>
+      <a href="https://github.com/Abolfazlrwm/ganjeh" lang="en">GitHub</a>
+    </nav>
+  </header>
+  <main>
+    <div>
+      <h1>تاریخ قسط را کجا نوشته بودم؟</h1>
+      <p>یادداشت، لینک یا فایل را در گفت‌وگوی خصوصی تلگرام یا بله برای گنجه بفرست. بعد با چند کلمه همان پیام را پیدا کن.</p>
+      <p>گنجه روی سرور خودت اجرا می‌شود. جست‌وجوی کلیدواژه‌ای بدون مدل هم کار می‌کند. برای پیدا کردن عبارت‌های هم‌معنی می‌توانی جست‌وجوی برداری را فعال کنی.</p>
+      <aside>
+        <b>این صفحه ربات زنده نیست.</b>
+        <p>نتیجه‌ها هنگام ساخت صفحه از روی یادداشت‌های ساختگی به دست می‌آیند. برای دیدنشان لازم نیست وارد حساب شوی یا پیامی بفرستی.</p>
+        <a href="demo.png">تصویر گفت‌وگوی نمونه در نسخه‌ی ۰٫۱٫۰</a>
+      </aside>
     </div>
-    <p class="en">A Persian-first second brain for Telegram and Bale — open source (MIT), encrypted at rest, self-hostable with one command.</p>
-  </div>
-  <figure class="demo">
-    <picture>
-      <source media="(prefers-reduced-motion: reduce)" srcset="demo.png">
-      <img src="demo.gif" alt="چهار نمونه از پاسخ‌های گنجه: جستجو، ارجاع به منبع، خرج ماه و یادآور جلالی">
-    </picture>
-    <figcaption>پاسخ‌های ثبت‌شده‌ی worker با داده‌ی نمونه؛ این صفحه ربات زنده نیست. <a href="demo.png">نسخه‌ی ثابت</a></figcaption>
-  </figure>
-</section>
-
-<section class="grid">
-  <div class="card"><b>🔎 جستجوی فارسی واقعی</b><p>ی و ک عربی، نیم‌فاصله و ارقام فارسی یا انگلیسی مشکلی ایجاد نمی‌کنند. «پسورد اینترنت کافه» رمز وای‌فای را پیدا می‌کند.</p></div>
-  <div class="card"><b>💬 تلگرام و بله</b><p>یک کدبیس برای هر دو پیام‌رسان، با تست قراردادی برای هر کدام.</p></div>
-  <div class="card"><b>🔒 رمزنگاری برای هر کاربر</b><p>محتوا با کلید مخصوص هر کاربر رمز می‌شود. خروجی کامل می‌گیری و با یک دستور همه‌چیز را حذف می‌کنی.</p></div>
-  <div class="card"><b>💳 پیامک بانکی ← خرج ماه</b><p>پیامک بانک را فوروارد کن؛ <code>/spent آذر</code> جمع خرج ماه جلالی را می‌دهد.</p></div>
-  <div class="card"><b>⏰ یادآور جلالی</b><p>«۲۵ آذر ساعت ۱۰ یادم بنداز قسط وام» را همان‌طور که می‌گویی می‌فهمد.</p></div>
-  <div class="card"><b>🤖 مدل زبانی اختیاری</b><p>بدون LLM هم کار می‌کند. اگر بخواهی، Ollama محلی یا هر API سازگار با OpenAI را وصل کن.</p></div>
-</section>
-
-<section class="numbers">
-  <b>عدد، نه ادعا</b> — ۳۳۶ پرسش فارسی روی ۱۴۲ سند
-  <table>
-    <tr><th>سیستم</th><th>Recall@5</th><th>MRR@10</th></tr>
-    <tr><td>BM25 بدون نرمال‌سازی فارسی</td><td>۰٫۶۵۲</td><td>۰٫۵۶۶</td></tr>
-    <tr><td>جستجوی کلیدواژه‌ای گنجه</td><td>۰٫۸۲۱</td><td>۰٫۷۶۱</td></tr>
-    <tr><td><b>جستجوی ترکیبی گنجه</b></td><td><b>۰٫۹۳۸</b></td><td><b>۰٫۸۵۲</b></td></tr>
-  </table>
-  <p><a href="https://github.com/Abolfazlrwm/ganjeh/blob/main/eval/README.md">روش و جزئیات ارزیابی</a></p>
-</section>
-
-<section>
-  <h2>نصب روی سرور خودت در سه خط</h2>
-<pre>git clone https://github.com/Abolfazlrwm/ganjeh && cd ganjeh
-cp .env.example .env   # کلید اصلی و توکن ربات
-docker compose up -d</pre>
-</section>
-
-<footer>MIT · ساخته‌ی <a href="https://github.com/Abolfazlrwm">ابوالفضل رنجبران</a> · اصفهان</footer>
-</div></body></html>
+    <article aria-labelledby="examples">
+      <h2 id="examples">در ۶ یادداشت نمونه چه پیدا می‌شود؟</h2>
+      <p>یک عبارت را باز کن. اینجا فقط جست‌وجوی کلیدواژه‌ای را می‌بینی.</p>
+      <!-- examples -->
+    </article>
+  </main>
+  <footer>
+    <a href="https://github.com/Abolfazlrwm/ganjeh/blob/main/eval/README.md">روش ارزیابی و نتیجه‌های جست‌وجوی ترکیبی</a>
+    <span dir="ltr" lang="en">Ganjeh · Persian note search for Telegram and Bale</span>
+  </footer>
+</body>
+</html>
