@@ -53,4 +53,6 @@ async def exchange(redis: Redis, grant: str) -> str | None:
 
 
 async def revoke(redis: Redis, user_id: int) -> None:
-    await redis.delete(*(f"ganjeh:grant:{user_id}:{scope}" for scope in ("login", "web", "mcp")))
+    await redis.delete(
+        *(f"ganjeh:grant:{user_id}:{scope}" for scope in ("login", "web", "mcp", "browser"))
+    )

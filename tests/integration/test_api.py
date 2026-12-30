@@ -32,6 +32,7 @@ def test_health_ready_and_webhooks(database_url: str, redis_url: str) -> None:
         assert client.get("/app/").status_code == 404
         assert client.post("/v1/session").status_code == 404
         assert client.post("/mcp").status_code == 404
+        assert client.post("/v1/browser/check").status_code == 404
         update = {
             "update_id": 31337,
             "message": {

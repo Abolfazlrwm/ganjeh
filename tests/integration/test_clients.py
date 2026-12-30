@@ -34,6 +34,8 @@ async def archives(
         redis_url,
         client_access=True,
         web_access=True,
+        browser_access=True,
+        daily_quota_items=1,
         public_url="https://test.invalid",
         embedding_provider="hash",
     )
@@ -175,3 +177,36 @@ async def test_web_filters_and_edits_are_scoped_and_reindexed(
     assert (await client.post("/v1/delete", json=new)).status_code == 204
     assert not await terms()
     assert (await client.post("/v1/items", json={"query": "شیراز"})).json()["items"] == []
+
+
+async def test_browser_save_and_search_use_a_separate_grant(archives: Any) -> None:
+    client, redis, ids = archives
+    key = await issue(redis, ids[0], "browser", ttl=30)
+    client.headers["authorization"] = f"Bearer {key}"
+    client.headers["origin"] = "https://test.invalid"
+    assert (await client.post("/mcp", json={})).status_code == 401
+    assert (await client.post("/v1/browser/check")).status_code == 403
+    client.headers["origin"] = "chrome-extension://" + "a" * 32
+    assert (await client.post("/v1/browser/check")).status_code == 204
+    url = "https://example.org/reading"
+    for address in [url + "?ref=mail", url + "#section", "file:///note"]:
+        response = await client.post("/v1/browser/clip", json={"url": address})
+        assert response.status_code == 422
+    data = {"url": url, "title": "فهرست کتاب", "body": "داستان کوتاه اردیبهشت"}
+    response = await client.post("/v1/browser/clip", json=data)
+    assert response.status_code == 200
+    item_id = response.json()["id"]
+    assert (await client.post("/v1/browser/clip", json=data)).status_code == 429
+    results = await client.post("/v1/browser/search", json={"query": "داستان کوتاه"})
+    assert results.headers["cache-control"] == "no-store"
+    assert results.json()[0]["id"] == item_id
+    assert "اردیبهشت" in results.json()[0]["text"]
+    assert "هنر" not in results.text
+    await revoke(redis, ids[0])
+    assert (await client.post("/v1/browser/check")).status_code == 401
+    await web_login(client, redis, ids[1])
+    assert (await client.post("/v1/item", json={"id": item_id})).status_code == 404
+    await web_login(client, redis, ids[0])
+    saved = await client.post("/v1/item", json={"id": item_id})
+    assert saved.json()["url"] == url
+    assert saved.json()["body"] == data["body"]

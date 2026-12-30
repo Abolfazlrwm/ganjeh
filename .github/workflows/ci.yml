@@ -35,6 +35,9 @@ jobs:
         run: |
           node --check api/src/ganjeh_api/webapp/archive.js
           node --check api/src/ganjeh_api/webapp/sw.js
+          node --check extension/background.js
+          node --input-type=module --check < extension/panel.js
+          node --test tests/browser.test.mjs
 
   test:
     name: Tests (unit, contract, integration)

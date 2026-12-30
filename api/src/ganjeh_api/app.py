@@ -13,6 +13,7 @@ from redis.asyncio import Redis
 from redis.exceptions import RedisError
 from sqlalchemy import text
 
+from ganjeh_api.browser import browser_router
 from ganjeh_api.clients import Archive
 from ganjeh_api.mcp import mcp_router
 from ganjeh_api.web import ASSETS, web_router
@@ -56,10 +57,12 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     app.include_router(build_router(adapters, queue))
-    if settings.client_access or settings.web_access:
+    if settings.client_access or settings.web_access or settings.browser_access:
         archive = Archive(settings, redis, engine)
         if settings.client_access:
             app.include_router(mcp_router(archive))
+        if settings.browser_access:
+            app.include_router(browser_router(archive))
         if settings.web_access:
             app.include_router(web_router(archive))
             app.mount("/app", StaticFiles(directory=ASSETS, html=True))
