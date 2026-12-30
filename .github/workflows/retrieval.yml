@@ -2,27 +2,55 @@ name: Compare retrieval models
 
 on:
   workflow_dispatch:
+    inputs:
+      model:
+        description: Model to evaluate
+        required: true
+        type: choice
+        default: all
+        options:
+          - all
+          - multilingual-e5-small
+          - multilingual-e5-base
+          - bge-m3
 
 permissions:
   contents: read
 
 jobs:
+  select:
+    runs-on: ubuntu-latest
+    outputs:
+      models: ${{ steps.choose.outputs.models }}
+    steps:
+      - id: choose
+        env:
+          CHOICE: ${{ inputs.model }}
+        run: |
+          python - <<'PY'
+          import json
+          import os
+
+          models = [
+              {"model": "intfloat/multilingual-e5-small", "label": "multilingual-e5-small", "revision": "614241f622f53c4eeff9890bdc4f31cfecc418b3"},
+              {"model": "intfloat/multilingual-e5-base", "label": "multilingual-e5-base", "revision": "d128750597153bb5987e10b1c3493a34e5a4502a"},
+              {"model": "BAAI/bge-m3", "label": "bge-m3", "revision": "5617a9f61b028005a4858fdac845db406aefb181"},
+          ]
+          choice = os.environ["CHOICE"]
+          chosen = [row for row in models if choice in ("all", row["label"])]
+          if not chosen:
+              raise SystemExit("Unknown model")
+          with open(os.environ["GITHUB_OUTPUT"], "a") as output:
+              print("models=" + json.dumps({"include": chosen}), file=output)
+          PY
+
   compare:
+    needs: select
     runs-on: ubuntu-latest
     timeout-minutes: 40
     strategy:
       fail-fast: false
-      matrix:
-        include:
-          - model: intfloat/multilingual-e5-small
-            revision: "614241f622f53c4eeff9890bdc4f31cfecc418b3"
-            label: multilingual-e5-small
-          - model: intfloat/multilingual-e5-base
-            revision: "d128750597153bb5987e10b1c3493a34e5a4502a"
-            label: multilingual-e5-base
-          - model: BAAI/bge-m3
-            revision: "5617a9f61b028005a4858fdac845db406aefb181"
-            label: bge-m3
+      matrix: ${{ fromJSON(needs.select.outputs.models) }}
     env:
       UV_FROZEN: "1"
       HF_HUB_DISABLE_TELEMETRY: "1"

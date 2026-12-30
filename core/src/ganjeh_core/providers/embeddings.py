@@ -103,7 +103,7 @@ class FastEmbedProvider:
                             "onnx/model.onnx_data",
                             "onnx/Constant_7_attr__value",
                         ]
-                        options["output_name"] = "dense_vecs"
+                        options["output_name"] = "sentence_embedding"
                     TextEmbedding.add_custom_model(
                         model=model,
                         pooling=PoolingType.DISABLED if bge_m3 else PoolingType.MEAN,
