@@ -7,6 +7,9 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Fixed
+- Save a bank SMS, its transaction and its search index in one transaction. A failed
+  index write no longer leaves a charge in `/spent`. Bank SMS use rule-based tags only.
+- Use the bank-sms-ir 0.3.2 release wheel. Keep negative balances and midnight times.
 - A failed Redis append no longer makes the bot ignore the next delivery of that update.
 - A failed reply no longer stops a worker from processing the next message.
 

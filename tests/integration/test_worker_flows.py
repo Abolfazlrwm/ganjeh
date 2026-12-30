@@ -10,6 +10,7 @@ import json
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
+from unittest.mock import AsyncMock
 
 import pytest
 import respx
@@ -216,6 +217,26 @@ async def test_bank_sms_and_monthly_spending(worker: WorkerContext) -> None:
     assert "(۱ تراکنش)" in spent
     assert "تراکنشی ثبت نشده" in await say(worker, msg("/spent 1405/8"))
     assert "نشناختم" in await say(worker, msg("/spent فلان"))
+
+
+async def test_index_failure_rolls_back_sms_and_amount(
+    worker: WorkerContext, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with monkeypatch.context() as patch:
+        index = AsyncMock(side_effect=RuntimeError("index unavailable"))
+        patch.setattr(worker.search, "index_item", index)
+        assert "دوباره" in await say(worker, msg(SAMAN, forwarded=True))
+        index.assert_awaited_once()
+    assert "تراکنشی ثبت نشده" in await say(worker, msg("/spent 1405/9"))
+    assert "هنوز چیزی" in await say(worker, msg("/recent"))
+
+    llm = FakeLLM()
+    complete = AsyncMock(return_value="مالی")
+    monkeypatch.setattr(llm, "complete", complete)
+    worker.llm = llm
+    await say(worker, msg(SAMAN, forwarded=True))
+    assert "خرج: ۱۲۵٬۰۰۰ تومان (۱ تراکنش)" in await say(worker, msg("/spent 1405/9"))
+    complete.assert_not_awaited()
 
 
 async def test_reminder_is_scheduled_and_delivered(worker: WorkerContext) -> None:

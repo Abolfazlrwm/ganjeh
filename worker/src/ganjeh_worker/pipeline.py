@@ -10,6 +10,8 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
+from sqlalchemy.ext.asyncio import AsyncSession
+
 from ganjeh_bot.adapters import BotApiError, FileTooLarge
 from ganjeh_bot.models import FileRef
 from ganjeh_core.db.models import ItemKind, ItemStatus
@@ -44,7 +46,6 @@ async def finalize(
     summary: str | None = None,
     url: str | None = None,
     error: str | None = None,
-    extra_tags: tuple[str, ...] = (),
 ) -> ItemView:
     """Store processed content, tag it and (re)index it."""
     tags = await auto_tags(kind, f"{title or ''}\n{body}", url, w.llm)
@@ -61,7 +62,7 @@ async def finalize(
             summary=summary,
             url=url,
         )
-        await w.store.add_tags(session, user, item_id, [*tags, *extra_tags])
+        await w.store.add_tags(session, user, item_id, tags)
         await w.search.index_item(session, user, item_id, index_text)
         view = await w.store.get_item(session, user, item_id)
     if view is None:
@@ -220,15 +221,53 @@ async def save_pdf(
     return view, note
 
 
+async def _insert_message(
+    w: WorkerContext,
+    session: AsyncSession,
+    user: UserContext,
+    text: str,
+    source: str,
+    *,
+    tx: BankTransaction | None,
+    url: str | None = None,
+    imported_at: datetime | None = None,
+) -> int:
+    if tx is not None:
+        kind = ItemKind.TRANSACTION
+    elif url:
+        kind = ItemKind.LINK
+    else:
+        kind = ItemKind.TEXT
+    item_id = await w.store.create_item(
+        session,
+        user,
+        kind=kind,
+        source=source,
+        body=text,
+        url=url,
+        created_at=imported_at,
+        status=ItemStatus.READY,
+    )
+    tags = await auto_tags(kind, text, url, None)
+    if tx is not None:
+        await w.store.add_transaction(session, user, item_id, tx.occurred_at, tx.to_record())
+        if tx.bank_name:
+            tags.append(tx.bank_name)
+    if imported_at is not None:
+        tags.append("واردشده")
+    await w.store.set_tags(session, user, item_id, tags)
+    await w.search.index_item(session, user, item_id, "\n".join(p for p in (text, url) if p))
+    return item_id
+
+
 async def save_transaction(
     w: WorkerContext, user: UserContext, sms: str, tx: BankTransaction, source: str
 ) -> ItemView:
-    item_id = await create(w, user, kind=ItemKind.TRANSACTION, source=source)
     async with transaction(w.sessions) as session:
-        await w.store.add_transaction(session, user, item_id, tx.occurred_at, tx.to_record())
-    return await finalize(
-        w, user, item_id, kind=ItemKind.TRANSACTION, body=sms, extra_tags=(tx.bank_name or "",)
-    )
+        item_id = await _insert_message(w, session, user, sms, source, tx=tx)
+        view = await w.store.get_item(session, user, item_id)
+        assert view is not None
+        return view
 
 
 async def import_messages(
@@ -241,36 +280,15 @@ async def import_messages(
         if message.file_name and message.media:
             text = f"{text}\n[{message.media}: {message.file_name}]".strip()
         tx = parse_bank_sms(message.text, message.date) if message.text else None
-        if tx is not None:
-            kind = ItemKind.TRANSACTION
-        elif message.urls:
-            kind = ItemKind.LINK
-        else:
-            kind = ItemKind.TEXT
         url = message.urls[0] if message.urls else None
         async with transaction(w.sessions) as session:
-            item_id = await w.store.create_item(
-                session,
-                user,
-                kind=kind,
-                source=source,
-                body=text,
-                url=url,
-                created_at=message.date,
-                status=ItemStatus.READY,
+            item_id = await _insert_message(
+                w, session, user, text, source, tx=tx, url=url, imported_at=message.date
             )
-            if tx is not None:
-                await w.store.add_transaction(
-                    session, user, item_id, tx.occurred_at, tx.to_record()
-                )
-                transactions += 1
-            tags = await auto_tags(kind, text, url, None)
-            await w.store.set_tags(session, user, item_id, [*tags, "واردشده"])
-            await w.search.index_item(
-                session, user, item_id, "\n".join(p for p in (text, url) if p)
-            )
+        if tx is not None:
+            transactions += 1
         items += 1
-        if url is not None:
+        if url is not None and tx is None:
             await w.queue.enqueue(ENRICH_LINK_JOB, {"user_id": user.id, "item_id": item_id})
             links += 1
     return items, links, transactions

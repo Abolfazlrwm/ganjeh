@@ -208,8 +208,6 @@ async def test_auto_tags_merges_llm_suggestions() -> None:
     assert "شیراز" in tags
 
 
-# ---------------------------------------------------------------- bank SMS
-
 SAMAN = "\n".join(
     [
         "بانك سامان",
@@ -230,6 +228,16 @@ def test_parse_bank_sms_outgoing_with_jalali_date() -> None:
     assert tx.date_from_sms
     assert tx.occurred_at.astimezone(TEHRAN) == datetime(2026, 12, 3, 18, 3, tzinfo=TEHRAN)
     assert tx.to_record()["bank"] == "SAMAN"
+
+
+@pytest.mark.parametrize("balance", ["-1,750,000", "1,750,000-"])
+def test_overdrawn_balance_after_midnight(balance: str) -> None:
+    sms = SAMAN.replace("مانده 905,330,214", f"مانده:{balance}").replace("18:03", "00:07:05")
+    tx = parse_bank_sms(sms, datetime(2026, 12, 8, tzinfo=UTC))
+    assert tx is not None
+    assert tx.amount_rial == 1_250_000
+    assert tx.balance_rial == -1_750_000
+    assert tx.occurred_at.astimezone(TEHRAN) == datetime(2026, 12, 3, 0, 7, 5, tzinfo=TEHRAN)
 
 
 def test_ordinary_notes_are_not_transactions() -> None:

@@ -45,7 +45,13 @@ def parse_bank_sms(text: str, received_at: datetime) -> BankTransaction | None:
         try:
             day = jalali_to_gregorian(date.year, date.month, date.day)
             occurred_at = datetime(
-                day.year, day.month, day.day, date.hour or 12, date.minute or 0, tzinfo=TEHRAN
+                day.year,
+                day.month,
+                day.day,
+                date.hour if date.hour is not None else 12,
+                date.minute or 0,
+                date.second or 0,
+                tzinfo=TEHRAN,
             ).astimezone(UTC)
             from_sms = True
         except ValueError:
