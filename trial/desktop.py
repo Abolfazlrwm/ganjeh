@@ -21,6 +21,7 @@ PALE = "#e6f3ed"
 WHITE = "#ffffff"
 ERROR = "#973928"
 SAMPLE = "کلید دوچرخه در کوله‌ی آبی است."
+TOKEN_FORMAT = re.compile(r"[A-Za-z0-9_-]+:[A-Za-z0-9_.=-]+")
 MESSENGERS = {
     "bale": ("بله", "https://ble.ir/botfather"),
     "telegram": ("تلگرام", "https://t.me/BotFather"),
@@ -75,6 +76,66 @@ def entry(parent, *, private=False):
     )
 
 
+def pasted_text(widget):
+    try:
+        return widget.clipboard_get().strip()
+    except tk.TclError:
+        return ""
+
+
+def copy_text(widget, value):
+    if not value:
+        return False
+    try:
+        widget.clipboard_clear()
+        widget.clipboard_append(value)
+        widget.update_idletasks()
+    except tk.TclError:
+        messagebox.showwarning("گنجه", "متن کپی نشد. کمی بعد دوباره تلاش کن.", parent=widget)
+        return False
+    return True
+
+
+def bind_clipboard(widget, *, copy, paste=None):
+    menu = tk.Menu(widget, tearoff=False)
+
+    def choices():
+        available = {}
+        if paste and widget["state"] == "normal":
+            available["چسباندن"] = paste
+        if not isinstance(widget, tk.Entry) or not widget["show"]:
+            available["کپی"] = copy
+        return available
+
+    def run(label):
+        action = choices().get(label)
+        if action:
+            action()
+        return "break"
+
+    def popup(event):
+        menu.delete(0, "end")
+        for label, command in choices().items():
+            menu.add_command(label=label, command=command)
+        if menu.index("end") is not None:
+            menu.tk_popup(event.x_root, event.y_root)
+        return "break"
+
+    def shortcut(event):
+        # Windows virtual keys stay the same when the Persian layout is active.
+        if event.keycode == 86:
+            return run("چسباندن")
+        if event.keycode == 67:
+            return run("کپی")
+        return None
+
+    widget.bind("<Button-3>", popup)
+    widget.bind("<<Paste>>", lambda _: run("چسباندن"))
+    widget.bind("<<Copy>>", lambda _: run("کپی"))
+    if widget.tk.call("tk", "windowingsystem") == "win32":
+        widget.bind("<Control-KeyPress>", shortcut)
+
+
 class LocalTrial:
     def __init__(self, parent):
         self.book = Notebook()
@@ -87,7 +148,9 @@ class LocalTrial:
         row = tk.Frame(card, bg=WHITE)
         row.pack(fill="x", pady=8)
         button(row, "ارسال", self.send, primary=True).pack(side="left", padx=(0, 8))
+        button(row, "چسباندن", self.paste_note).pack(side="left", padx=(0, 8))
         self.line = entry(row)
+        bind_clipboard(self.line, paste=self.paste_note, copy=self.copy_note)
         self.line.pack(fill="x", expand=True, ipady=5)
         self.line.bind("<Return>", self.send)
         self.line.focus_set()
@@ -97,6 +160,8 @@ class LocalTrial:
         button(shortcuts, "جست‌وجوی نمونه", lambda: self.submit("؟kelid")).pack(side="right", padx=6)
         button(shortcuts, "یادداشت‌های اخیر", self.recent).pack(side="right")
         button(shortcuts, "پاک کردن", self.clear).pack(side="left")
+        self.result_button = button(shortcuts, "کپی نتیجه", self.copy_result)
+        self.result_button.pack(side="left", padx=6)
         self.output = tk.Text(
             card,
             height=4,
@@ -111,11 +176,36 @@ class LocalTrial:
             bd=0,
             spacing1=3,
         )
+        bind_clipboard(self.output, copy=self.copy_result)
         self.output.tag_configure("rtl", justify="right")
         self.output.pack(fill="x", pady=(10, 0))
         self.show("اول «ذخیره‌ی نمونه» و بعد «جست‌وجوی نمونه» را بزن.")
 
+    def paste_note(self):
+        text = pasted_text(self.line)
+        if not text:
+            self.show("متنی پیدا نشد. اول یادداشت را کپی کن.")
+            return
+        if self.line.selection_present():
+            self.line.delete("sel.first", "sel.last")
+        self.line.insert("insert", " ".join(text.splitlines()))
+        self.line.focus_set()
+        self.line.xview_moveto(1)
+
+    def copy_note(self):
+        text = self.line.get()
+        if self.line.selection_present():
+            text = text[self.line.index("sel.first") : self.line.index("sel.last")]
+        copy_text(self.line, text)
+
+    def copy_result(self):
+        selected = self.output.tag_ranges("sel")
+        text = self.output.get(*(selected or ("1.0", "end-1c")))
+        if copy_text(self.output, text):
+            self.result_button.configure(text="کپی شد")
+
     def show(self, text):
+        self.result_button.configure(text="کپی نتیجه")
         self.output.configure(state="normal")
         self.output.delete("1.0", "end")
         self.output.insert("end", text, "rtl")
@@ -158,14 +248,33 @@ class Connection:
         self.toggle = button(row, "اتصال", self.toggle_connection, primary=True)
         self.toggle.pack(side="left")
         self.create = lambda: webbrowser.open_new_tab(url)
-        self.action = button(row, "ساخت ربات", self.create)
+        self.register = button(row, "ساخت ربات", self.create)
+        self.register.pack(side="left", padx=(6, 0))
+        self.action = button(row, "چسباندن توکن", self.paste_token)
         self.action.pack(side="left", padx=6)
         self.field = entry(row, private=True)
+        bind_clipboard(self.field, paste=self.paste_token, copy=self.copy_invite)
+        self.field.bind("<<Cut>>", lambda _: "break")
         self.field.pack(fill="x", expand=True, ipady=5)
         self.status = label(
-            parent, "توکن را فقط برای ربات آزمایشی تازه‌ساخته‌شده وارد کن.", color=MUTED
+            parent, "توکن ربات آزمایشی را کپی کن و «چسباندن توکن» را بزن.", color=MUTED
         )
         self.status.pack(fill="x", pady=(2, 0))
+
+    def paste_token(self):
+        if self.field["state"] != "normal" or not self.field["show"]:
+            return
+        value = (
+            pasted_text(self.field)
+            .strip("\u200e\u200f\u200b\ufeff\u2066\u2067\u2068\u2069")
+            .strip()
+        )
+        if not TOKEN_FORMAT.fullmatch(value):
+            self.status.configure(text="فقط خود توکن را کپی کن، نه تمام پیام را.", fg=ERROR)
+            return
+        self.field.delete(0, "end")
+        self.field.insert(0, value)
+        self.status.configure(text="توکن وارد شد. حالا «اتصال» را بزن.", fg=GREEN)
 
     def toggle_connection(self):
         if self.task:
@@ -174,11 +283,12 @@ class Connection:
             return
         token = self.field.get().strip()
         self.field.delete(0, "end")
-        if not re.fullmatch(r"[A-Za-z0-9_-]+:[A-Za-z0-9_.=-]+", token):
+        if not TOKEN_FORMAT.fullmatch(token):
             self.status.configure(text="توکن را کامل از پیام ساخت ربات کپی کن.", fg=ERROR)
             return
         self.field.configure(state="disabled")
         self.toggle.configure(text="توقف")
+        self.register.configure(state="disabled")
         self.action.configure(state="disabled")
         self.status.configure(text="در حال بررسی اتصال…", fg=MUTED)
         self.task = asyncio.create_task(self.connect(token))
@@ -200,16 +310,18 @@ class Connection:
         )
 
     def copy_invite(self):
-        self.field.clipboard_clear()
-        self.field.clipboard_append(self.field.get())
-        self.action.configure(text="کپی شد")
+        if self.field["state"] != "readonly" or self.field["show"]:
+            return
+        if copy_text(self.field, self.field.get()):
+            self.action.configure(text="کپی شد")
 
     def disconnected(self, task):
         self.task = None
         self.field.configure(state="normal", show="*")
         self.field.delete(0, "end")
         self.toggle.configure(text="اتصال", state="normal")
-        self.action.configure(text="ساخت ربات", state="normal", command=self.create)
+        self.register.configure(state="normal")
+        self.action.configure(text="چسباندن توکن", state="normal", command=self.paste_token)
         if task.cancelled():
             self.status.configure(text="متوقف شد. یادداشت‌های این اتصال پاک شدند.", fg=MUTED)
             return
