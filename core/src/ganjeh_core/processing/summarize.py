@@ -42,5 +42,5 @@ async def summarize(text: str, llm: LLM | None) -> str:
             if result:
                 return result
         except LLMError as exc:
-            logger.warning("summary fell back to extractive: %s", exc)
+            logger.warning("summary fell back to extractive: %s", type(exc).__name__)
     return extractive_summary(text)

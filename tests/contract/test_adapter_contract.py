@@ -227,6 +227,7 @@ async def test_api_errors_never_contain_the_token(adapter: MessengerAdapter) -> 
     with pytest.raises(BotApiError) as info:
         await adapter.send_text(1, "x")
     assert info.value.code == 403
+    assert "bot was blocked" not in str(info.value)
     assert TOKEN not in str(info.value)
     respx.post(f"{adapter.base_url}/bot{TOKEN}/getMe").mock(
         side_effect=httpx.ConnectError(f"cannot reach /bot{TOKEN}/getMe")

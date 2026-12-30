@@ -98,3 +98,24 @@ def test_logging_filter_redacts_records(caplog: pytest.LogCaptureFixture) -> Non
         logger.info("calling %s", f"https://tapi.bale.ai/bot{TOKEN}/getMe")
     assert TOKEN not in caplog.text
     assert "bot<redacted>" in caplog.text
+
+
+def test_log_filter_keeps_the_type_but_drops_exception_content() -> None:
+    import io
+
+    output = io.StringIO()
+    logger = logging.Logger("test.provider")
+    handler = logging.StreamHandler(output)
+    handler.addFilter(RedactingFilter())
+    logger.addHandler(handler)
+    try:
+        try:
+            raise ValueError("synthetic note body")
+        except ValueError as cause:
+            raise RuntimeError("synthetic response") from cause
+    except RuntimeError:
+        logger.exception("could not fetch item %d", 7)
+    value = output.getvalue()
+    assert "could not fetch item 7" in value
+    assert "RuntimeError" in value
+    assert "synthetic" not in value
