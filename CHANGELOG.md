@@ -19,6 +19,8 @@ All notable changes to this project are documented here. The format follows
 - A failed reply no longer stops a worker from processing the next message.
 
 ### Added
+- Compare pinned E5 and BGE-M3 models in a manual Actions run. Report the shipped
+  weight separately from the development winner, with the same similarity margin.
 - Finglish search: Latin-script queries such as `ramz wifi` match Persian notes. Keyword
   search ORs bounded Persian spellings into BM25 (#19, @Aaditya1305), and the vector half
   of hybrid search now embeds the query respelled with spellings found in the user's own

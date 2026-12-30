@@ -10,6 +10,9 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from ganjeh_core.crypto import decode_master_key
 
+DEFAULT_VECTOR_WEIGHT = 5.0
+DEFAULT_VECTOR_MARGIN = 0.03
+
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
@@ -40,9 +43,9 @@ class Settings(BaseSettings):
     embedding_api_key: SecretStr | None = None
     embedding_cache_dir: str | None = None
     # weight of the vector ranking in Reciprocal Rank Fusion (keyword = 1); see eval/README.md
-    hybrid_vector_weight: float = 5.0  # chosen on the dev split for multilingual-e5-small
+    hybrid_vector_weight: float = DEFAULT_VECTOR_WEIGHT
     # drop vector hits more than this below the best similarity (None = keep all)
-    vector_margin: float | None = 0.03
+    vector_margin: float | None = DEFAULT_VECTOR_MARGIN
 
     # optional LLM for /ask, summaries and tags: any OpenAI-compatible endpoint
     # (Ollama, vLLM, llama.cpp, OpenRouter, ...) or none
