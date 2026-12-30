@@ -1,20 +1,18 @@
-# 0008 — The LLM is optional and swappable; zero cost by default
+# 0008 — Keep language generation optional
 
-- Status: accepted
-- Date: 2026-12-08
+Accepted 2026-12-08. Updated for paired clients.
 
-## Context
-The maintainer must not pay for other people's inference, and many users in Iran
-cannot pay for foreign APIs. Some want everything local.
+`GANJEH_LLM_PROVIDER=none` is the default. Summaries can use sentences from
+the original, tags use rules, and `/ask` returns numbered passages. This does
+not disable embeddings, speech recognition, OCR or link retrieval.
 
-## Decision
-`GANJEH_LLM_PROVIDER=none` is the default. Every feature has an LLM-free path:
-extractive summaries (term-frequency centroid), a transparent Persian topic lexicon
-for tags, and `/ask` that returns the most relevant passages with `[n]` citations.
-With `openai`, any OpenAI-compatible endpoint works — Ollama (compose profile),
-vLLM, llama.cpp, or a hosted API with the user's own key. LLM answers are grounded
-in numbered sources; out-of-range citations are removed before replying.
+An operator can opt into an OpenAI-compatible chat endpoint such as a local
+Ollama instance. During ingestion the service may receive text for summaries
+and additional tags. Direct bank SMS tagging uses rules. During `/ask` the
+service receives the question and retrieved passages, which can include
+financial notes. The MCP `ask` tool uses the same path.
 
-## Consequences
-Quality of `/ask` varies with the model the operator chooses; the README documents
-what is sent to the endpoint (question plus the top passages of that user's archive).
+Keep only citations that refer to supplied passages. If a provider fails or
+offers an answer without a valid citation, show excerpts instead. If the model
+reports that it has no answer, do not present a fabricated source. A citation
+number in range does not establish that the passage supports the claim.

@@ -1,9 +1,5 @@
 # Changelog
 
-All notable changes to this project are documented here. The format follows
-[Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
-[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
-
 ## [Unreleased]
 
 ### Changed
@@ -42,16 +38,15 @@ All notable changes to this project are documented here. The format follows
 - Confirm or cancel `/delete_all` in a private chat. Reminder notifications have a
   one-use ten-minute snooze that leaves recurring schedules alone. Re-register
   Telegram webhooks so they receive callback queries.
-- Compare pinned E5 and BGE-M3 models in a manual Actions run. Report the shipped
+- Compare pinned E5 and BGE-M3 models in a manual Actions run. Report the configured
   weight separately from the development winner, with the same similarity margin.
 - Finglish search: Latin-script queries such as `ramz wifi` match Persian notes. Keyword
   search ORs bounded Persian spellings into BM25 (#19, @Aaditya1305), and the vector half
   of hybrid search now embeds the query respelled with spellings found in the user's own
-  archive (#25). With the shipped configuration, Recall@5 on 90 Finglish queries rose
-  from 0.678 to 1.000; English and Persian queries rank as before.
+  archive (#25). Historical Finglish results used a different model and query set.
 - Recurring reminders: «هر شنبه …» weekly and «هر ماه ۵ام …» on a Jalali day, with a
   nullable `reminders.recurrence` column (migration 0002) (#20, @Aaditya1305). «هر روز …»
-  repeats daily; confirmations and `/reminders` show the rule (🔁) and `/export`
+  repeats daily; confirmations and `/reminders` show the rule and `/export`
   includes it (#26).
 - `/tags` lists your tags with item counts (#18, @Aaditya1305).
 - Pets and veterinary care (`#حیوان_خانگی`) in the topic lexicon (#15, @Aaditya1305).

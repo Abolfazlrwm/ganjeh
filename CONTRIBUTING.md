@@ -1,36 +1,42 @@
 # Contributing to Ganjeh
 
-Thanks for helping! [فارسی](CONTRIBUTING.fa.md)
+[فارسی](CONTRIBUTING.fa.md) · [Code of conduct](CODE_OF_CONDUCT.md)
 
-## Setup
+## Run the checks
 
-```bash
-uv sync --all-packages --group dev --group eval
-uv run pre-commit install
+Use Python 3.12+ and uv. The initial sync downloads dependencies. Skip it when
+you already have a suitable environment.
+
+```sh
+uv sync --frozen --all-packages --group dev --group eval
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+uv run --no-sync mypy
+uv run --no-sync pytest
+node --test tests/browser.test.mjs
 ```
 
-Integration tests need PostgreSQL with pgvector and Redis (see the README); without
-`GANJEH_TEST_DATABASE_URL` / `GANJEH_TEST_REDIS_URL` they are skipped.
+For integration tests, use a **disposable** PostgreSQL database with pgvector
+and a dedicated Redis database. Set `GANJEH_TEST_DATABASE_URL` to an asyncpg
+SQLAlchemy URL and `GANJEH_TEST_REDIS_URL` to that Redis database. Tests run
+migrations, truncate tables and flush Redis. Never point them at a live archive.
+Without the services some tests are skipped. [CI setup](.github/workflows/ci.yml).
 
-## Before you open a PR
+## Send a change
 
-```bash
-uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+Keep one behavior per PR. Use an imperative Conventional Commit title. Describe
+what went wrong, what changed and which checks actually ran. Include Telegram
+and Bale fixtures when changing message formats. Record architectural decisions
+in [docs/adr](docs/adr). Never include archive exports, private messages, bank
+records or credentials in logs, fixtures or bug reports.
+
+For search changes, compare both revisions using the same frozen inputs:
+
+```sh
+uv run --offline --no-sync python eval/run_eval.py --embedder none --embedder hash
 ```
 
-- **Conventional Commits** (`feat(bot): …`, `fix(search): …`, `test(eval): …`, `docs: …`).
-- New behaviour needs tests. Messenger changes need fixtures for **both** Telegram and
-  Bale in `tests/contract/fixtures/`.
-- Search changes: run `uv run python eval/run_eval.py --embedder none --embedder hash`
-  and paste the before/after numbers in the PR. Never tune on the test split.
-- Never log message content, and never put tokens, real phone numbers or real bank data
-  in tests. Use `bank-sms-ir anonymize` for SMS samples.
-- Architectural changes get an ADR in `docs/adr/` (copy `0000-template.md`).
-
-## Where to start
-
-Issues labelled [`good first issue`](https://github.com/Abolfazlrwm/ganjeh/labels/good%20first%20issue)
-are scoped to one module with a clear test. Contributions to the benchmark (realistic
-Persian queries) are especially welcome — see `eval/build_dataset.py`.
-
-By contributing you agree to the [Code of Conduct](CODE_OF_CONDUCT.md).
+Use Actions for the [model comparison](eval/README.md). Report the run, data
+revision and limitations with the result. Do not tune on test queries. To help
+with a new independent set, invent notes and queries **before** seeing rankings;
+send them separately rather than editing the frozen benchmark.
