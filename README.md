@@ -1,173 +1,99 @@
-<div align="center">
-
 # Ganjeh · گنجه
 
-**A Persian-first second brain for Telegram and Bale.**
-Forward anything — notes, links, voice, PDFs, bank SMS — and find it again in Farsi.
-Ask your own archive questions and get answers that cite their sources.
+Save «قسط وام را ۲۵ آذر پرداخت کنم» in a private Telegram or Bale chat.
+Send `؟قسط وام` to find the note later. Each messenger account has a separate
+archive on the server you run.
 
-[![CI](https://github.com/Abolfazlrwm/ganjeh/actions/workflows/ci.yml/badge.svg)](https://github.com/Abolfazlrwm/ganjeh/actions/workflows/ci.yml)
-[![Release](https://img.shields.io/github/v/release/Abolfazlrwm/ganjeh?sort=semver)](https://github.com/Abolfazlrwm/ganjeh/releases)
-[![Search R@5](https://img.shields.io/badge/Persian%20search%20Recall%405-0.938-2ea44f)](eval/README.md)
-[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab)](pyproject.toml)
-[![mypy strict](https://img.shields.io/badge/mypy-strict-1f5082)](pyproject.toml)
-[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
+[فارسی](README.fa.md) · [Try five sample searches](https://abolfazlrwm.github.io/ganjeh/) · [Roadmap](ROADMAP.md) · [CI](https://github.com/Abolfazlrwm/ganjeh/actions/workflows/ci.yml)
 
-[فارسی](README.fa.md) · [Website](https://abolfazlrwm.github.io/ganjeh) · [Roadmap](ROADMAP.md) · [Architecture decisions](docs/adr)
+The sample page uses synthetic notes and keyword search. It is not a public bot.
+This guide describes `main`; check the [release notes](CHANGELOG.md) before upgrading.
 
-<img src="docs/assets/demo.png" alt="A Ganjeh conversation: saving a Wi-Fi password, a dentist's address, a forwarded bank SMS and a Jalali reminder, then finding them in Persian" width="420">
+## Use the bot
 
-<sub>Real replies from v0.1.0 (worker + PostgreSQL + multilingual-e5-small, no LLM), rendered as a chat.</sub>
-
-</div>
-
-## Why
-
-Millions of Iranians use Telegram's *Saved Messages* as a notebook. Nothing in it can
-be found later: Persian search trips over `ي`/`ی`, half-spaces and digit scripts, and
-voice notes and PDFs are not searchable at all. Ganjeh fixes that, in Persian, on
-both Telegram and Bale, and on a server you control.
-
-| | Ganjeh | Karakeep | Khoj |
-|---|---|---|---|
-| Persian normalization (ی/ک, ZWNJ, digits) | ✅ measured | ❌ | ❌ |
-| Bale messenger | ✅ | ❌ | ❌ |
-| Jalali reminders and months | ✅ | ❌ | ❌ |
-| Iranian bank SMS -> expenses | ✅ ([bank-sms-ir](https://github.com/Abolfazlrwm/bank-sms-ir)) | ❌ | ❌ |
-| Content encrypted per user at rest | ✅ | ❌ | ❌ |
-| Works with no LLM at all | ✅ | partly | ❌ |
-
-## Quick start
-
-```bash
-git clone https://github.com/Abolfazlrwm/ganjeh && cd ganjeh
-cp .env.example .env   # set GANJEH_MASTER_KEY (openssl rand -base64 32 | tr '+/' '-_') and a bot token
-docker compose up -d
-```
-
-That runs in **polling mode**: no domain, no TLS, nothing exposed. Message your bot.
-For webhooks behind automatic HTTPS, set `COMPOSE_PROFILES=webhook`, `GANJEH_DOMAIN`,
-`GANJEH_PUBLIC_URL` and the webhook secrets, then
-`docker compose run --rm api ganjeh-bot set-webhook`.
-
-> **Back up `GANJEH_MASTER_KEY`.** It wraps every user's encryption key; without it the
-> database is unreadable — that is the point.
-
-## What it does (v0.1.0)
-
-| Send | Ganjeh |
+| Send | Result |
 |---|---|
-| Text | saves, auto-tags (`#سلامت`, `#مالی`, your own `#hashtags`) |
-| A link | fetches the page (SSRF-guarded), extracts the article, summarizes it |
-| A voice note | transcribes it with [Sokhan](https://github.com/Abolfazlrwm/sokhan) or any Whisper-compatible server |
-| A PDF | extracts its text (Arabic presentation forms fixed) |
-| A forwarded bank SMS | records the transaction; `/spent آذر` sums a Jalali month |
-| «۲۵ آذر ساعت ۱۰ یادم بنداز قسط وام» | schedules a reminder (Tehran time) |
-| «هر روز ساعت ۸ یادم بنداز قرص»، «هر شنبه یادم بنداز مرور برنامه» or «هر ماه ۵ام یادم بنداز قسط» | repeats daily, weekly or on a Jalali calendar day (months without that day are skipped); `/reminders` marks repeating ones with 🔁 |
-| `result.json` from Telegram Desktop | imports your whole *Saved Messages* history in one go |
+| A note with `#سفر` | Searchable text and tags |
+| A link | The worker tries to fetch and summarize the page. If it cannot, the URL stays searchable. |
+| A voice message | A transcript if [Sokhan](https://github.com/Abolfazlrwm/sokhan) or a compatible speech service is configured |
+| A PDF or photo | Text extraction for PDFs; optional [Persian OCR](docs/ocr.md) for uploaded images and textless PDFs |
+| A supported bank SMS | A transaction. Send `/spent آذر` for the Jalali month. Check the amount against the original. |
+| «هر روز ساعت ۸ یادم بنداز دارو» | A daily reminder in Tehran time; snoozing once does not move the series |
+| «هر شنبه یادم بنداز مرور برنامه» or «هر ماه ۵ام یادم بنداز مرور برنامه» | Weekly or monthly reminder on the Jalali calendar, skipping months without that day |
+| A Telegram Desktop JSON export of Saved Messages | Text, captions and available file names, not the media bytes. Imported links can be fetched later. |
 
 Commands include `/search` (or start a message with `؟`), `/ask`, `/recent`,
 `/tag`, `/tags` (list tag counts), `/spent`, `/reminders`, `/cancel`, `/delete`,
 `/import`, `/export`, and `/delete_all`.
 
-## Search quality
+`/help` offers shortcuts. The [web app, Chromium extension and read-only MCP endpoint](docs/clients.md)
+are separate opt-ins. Pair with `/web`, `/browser` or `/mcp`. Use `/disconnect`
+to revoke access. Never share a pairing link or key.
 
-What makes Persian retrieval hard? The same note might say «رمز وای‌فای کافه»
-while the query says «پسورد اینترنت کافه». Compare a spelling change (`ی` vs `ي`)
-with a change of meaning-preserving phrasing: the first tests normalization,
-the second tests whether semantic search can recover the note.
+## Search results
 
-**Scope:** these are synthetic examples written by one author, not user traffic.
-The shipped score covers all 336 queries, including development examples.
-Use the separate 168-query held-out half to assess the selected fusion weight.
-[Dataset and split](eval/README.md) · [Saved evaluation](eval/results/e5-small-shipped.json).
+BM25 uses normalized keywords, including variants of `ی` and `ک`, spacing and
+digit scripts. Embeddings can match paraphrases. Weighted reciprocal rank fusion
+combines positions in the two lists rather than adding unrelated raw scores.
+Without a language model, `/ask` returns numbered excerpts, not a generated answer.
 
-Measured on a frozen benchmark of **336 Persian queries** over a 142-document archive
-(hand-written keyword and paraphrase queries, plus keyboard spelling variants), with
-95% bootstrap CIs from [persianeval](https://github.com/Abolfazlrwm/persianeval):
+**Synthetic benchmark, not user traffic.** One author produced the original
+336 queries; another contributor added 50. There are 167 documents. The same
+192 test queries have been used before. They are separate from the 194 tuning
+queries, not a fresh blind sample.
 
-| | Recall@5 | MRR@10 |
-|---|---|---|
-| BM25 without Persian normalization (baseline) | 0.652 | 0.566 |
-| Ganjeh keyword (BM25 + normalization) | 0.821 | 0.761 |
-| **Ganjeh hybrid, shipped config** (BM25 + multilingual-e5-small, RRF) | **0.938** | **0.852** |
-| Ganjeh hybrid on the held-out half only | 0.940 [0.905, 0.976] | 0.851 [0.803, 0.895] |
+| Search | Target in first five (Recall@5) |
+|---|---:|
+| Normalized BM25 | 160/192 |
+| Multilingual E5 base alone | 188/192 |
+| BM25 and E5 base, vector weight 5, margin 0.03 | 185/192 |
 
-Normalization alone lifts misspelled-keyboard queries from 0.68 to 0.99 Recall@5;
-embeddings carry paraphrases ("پسورد اینترنت کافه" -> "رمز وای‌فای کافه"). Method,
-per-variant tables and limitations: [eval/README.md](eval/README.md). CI fails if
-keyword Recall@5 drops below 0.78.
+Fusion did not beat vectors alone here. E5 base was selected using development
+rank, memory and latency, not the test scores. The ordinary CI gate checks
+keyword retrieval, not embeddings. [Protocol, limitations and all models](eval/README.md) · [Raw result](eval/results/v2-multilingual-e5-base.json)
 
-## Architecture
+## Run from source
 
-```mermaid
-flowchart LR
-    TG[Telegram] -- webhook / polling --> BOT
-    BL[Bale] -- webhook / polling --> BOT
-    subgraph edge [bot · api]
-      BOT[Adapters<br/>verify · parse · de-dup]
-    end
-    BOT -- encrypted job --> Q[(Redis Streams)]
-    Q --> W[Worker]
-    W -- fetch, SSRF-guarded --> WEB[(Web)]
-    W -- audio --> STT[Sokhan / Whisper API]
-    W -- optional --> LLM[Ollama / any OpenAI-compatible]
-    W --> EMB[e5-small ONNX, local]
-    W <--> PG[(PostgreSQL + pgvector<br/>AES-GCM content · blind-index BM25)]
-    W -- replies, reminders --> TG & BL
+Use a machine with Docker Compose and network access to the chosen messenger.
+The worker needs a running process. PostgreSQL and Redis need persistent storage. A static site alone
+cannot run the bot.
+
+```sh
+git clone --filter=blob:none https://github.com/Abolfazlrwm/ganjeh.git
+cd ganjeh
+cp .env.example .env
 ```
 
-- **One codebase, two messengers.** A shared adapter base; Telegram and Bale differ only
-  in forward parsing and webhook auth (Bale has no `secret_token`, so its secret is a
-  path segment). Contract tests feed both platforms' update shapes. [ADR 0006](docs/adr/0006-messenger-adapters-and-webhook-auth.md)
-- **Encrypted at rest, still searchable.** Per-user AES-256-GCM data keys wrapped by a
-  master key; BM25 runs in SQL over keyed term hashes (a blind index), with scores
-  tested equal to a reference implementation. [ADR 0003](docs/adr/0003-encryption-and-blind-index.md)
-- **Exact per-user vector search**, no ANN filtering surprises. [ADR 0004](docs/adr/0004-exact-per-user-vector-search.md)
-- **The bot only enqueues.** Heavy work happens in the worker; queue payloads are
-  encrypted too. [ADR 0005](docs/adr/0005-queue-on-redis-streams.md)
-- **The LLM is optional.** Default is none: extractive summaries, lexicon tags and
-  `/ask` that returns cited passages. Plug in Ollama or any OpenAI-compatible API to get
-  generated answers with validated `[n]` citations. [ADR 0008](docs/adr/0008-optional-swappable-llm.md)
+1. On a fresh deployment, set a private `GANJEH_MASTER_KEY` (32 random bytes in URL-safe Base64) and at least one of `GANJEH_TELEGRAM_TOKEN` or `GANJEH_BALE_TOKEN`. Back up the master key offline, separately from the database.
+2. Replace the sample database password in both `POSTGRES_PASSWORD` and `GANJEH_DATABASE_URL`. Use `GANJEH_IMAGE=ganjeh:local` for a source build. Do not commit the environment file.
+3. For a first run without model downloads, set `GANJEH_EMBEDDING_PROVIDER=none`. The example otherwise loads E5 base. Keep `GANJEH_LLM_PROVIDER=none` unless you have chosen a provider.
+4. Run `docker compose up -d --build`. The default is polling. Send `/start` in a private chat. A successful container health check alone does not verify delivery.
 
-Monorepo: `core/` (Persian text, Jalali, crypto, storage, search, providers),
-`bot/` (adapters, webhook router, poller), `worker/` (pipeline, commands, reminders),
-`api/` (FastAPI), `eval/`, `deploy/`, `docs/adr/`.
+For webhooks, set `COMPOSE_PROFILES=webhook`, `GANJEH_DOMAIN`, the HTTPS
+`GANJEH_PUBLIC_URL` and separate webhook secrets. After starting the services,
+run `docker compose run --rm api ganjeh-bot set-webhook`. Repeat registration on
+upgrade so Telegram delivers button callbacks. Do not run polling for that bot
+at the same time.
 
-## Privacy
+**Upgrades:** back up first. Compose runs database migrations. Keep the previous
+embedding model unless you [reindex the archive](docs/adr/0007-embedding-model.md).
+Installations without an explicit model name still use E5 small. Enabling archive
+clients may load a second model process.
 
-- Each user's data is isolated by `user_id` in every query and encrypted with that user's key.
-- Message content is never logged; bot tokens are redacted from all log records.
-- `/export` returns the archive as JSON; `/delete_all` removes the user and wrapped key from the live database, not previous backups or messenger history.
-- Group chats are ignored. What leaves the server is your choice: the LLM and STT
-  endpoints you configure receive the text/audio they process.
+## What stays private
 
-Threat model and limits: [SECURITY.md](SECURITY.md).
+- Groups are ignored. The server decrypts content to process it. This is encryption at rest with per-user keys, not end-to-end encryption. Identifiers, timestamps, term frequencies and embedding vectors are visible in storage.
+- Saving or importing a link through the bot can contact the destination. A remote embedding service receives passages and queries. A configured LLM may receive text for tags and summaries when saving, and questions with excerpts for `/ask`. Speech and OCR services receive the files they process.
+- `/export` sends a readable JSON archive with notes, transactions and reminders, not original attachments. Confirming `/delete_all` deletes the current database rows and wrapped user key. It does not erase old backups, exports, queued jobs or messenger history.
 
-## Reused projects
+See [data handling](SECURITY.md) and [architecture decisions](docs/adr).
 
-[bank-sms-ir](https://github.com/Abolfazlrwm/bank-sms-ir) (dependency) ·
-[sokhan](https://github.com/Abolfazlrwm/sokhan) (separate STT service — PolyForm
-Noncommercial; commercial use of Sokhan needs its own license) ·
-[docubot](https://github.com/Abolfazlrwm/docubot) (RRF, provider pattern) ·
-[rategate](https://github.com/Abolfazlrwm/rategate) (token bucket) ·
-[persianeval](https://github.com/Abolfazlrwm/persianeval) (statistics). Why each one is
-used the way it is: [ADR 0002](docs/adr/0002-reusing-existing-projects.md).
+## Development and license
 
-## Development
+Python 3.12+ and a uv workspace: `core` owns storage and search, `bot` adapts
+messenger updates, `worker` processes jobs and reminders, and `api` serves
+webhooks and optional clients. [Contributing and tests](CONTRIBUTING.md).
 
-```bash
-uv sync --all-packages --group dev
-docker run -d -p 55432:5432 -e POSTGRES_USER=ganjeh -e POSTGRES_PASSWORD=ganjeh -e POSTGRES_DB=ganjeh_test pgvector/pgvector:pg17
-docker run -d -p 56379:6379 redis:7-alpine
-export GANJEH_TEST_DATABASE_URL=postgresql+asyncpg://ganjeh:ganjeh@localhost:55432/ganjeh_test
-export GANJEH_TEST_REDIS_URL=redis://localhost:56379/0
-uv run pytest          # 168 tests: unit, contract (Telegram + Bale), integration
-uv run ruff check . && uv run mypy
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) — good first issues are labelled.
-
-## License
-
-MIT © Abolfazl Ranjbaran. Third-party notices: [NOTICE](NOTICE).
+[MIT](LICENSE) · [Notices](NOTICE). [bank-sms-ir](https://github.com/Abolfazlrwm/bank-sms-ir)
+parses supported bank messages. Sokhan is a separate PolyForm Noncommercial
+service; commercial use requires a separate license.

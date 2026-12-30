@@ -1,34 +1,54 @@
 <div dir="rtl">
 
-# راهنمای مشارکت در گنجه
+# مشارکت در گنجه
 
-ممنون که کمک می‌کنی! ([English](CONTRIBUTING.md))
+[English](CONTRIBUTING.md) · [قواعد رفتاری](CODE_OF_CONDUCT.md)
 
-## راه‌اندازی
+## اجرای آزمون‌ها
 
-```bash
-uv sync --all-packages --group dev --group eval
-uv run pre-commit install
+از پایتون ۳٫۱۲ به بالا و uv استفاده کن. همگام‌سازی اولیه وابستگی‌ها را دانلود می‌کند.
+اگر محیط آماده داری، خط اول را اجرا نکن.
+
+<div dir="ltr">
+
+```sh
+uv sync --frozen --all-packages --group dev --group eval
+uv run --no-sync ruff check .
+uv run --no-sync ruff format --check .
+uv run --no-sync mypy
+uv run --no-sync pytest
+node --test tests/browser.test.mjs
 ```
 
-تست‌های integration به PostgreSQL (با pgvector) و Redis نیاز دارند (README را ببین). اگر متغیرهای
-`GANJEH_TEST_DATABASE_URL` و `GANJEH_TEST_REDIS_URL` تنظیم نشده باشند، این تست‌ها رد می‌شوند.
+</div>
 
-## قبل از ارسال Pull Request
+آزمون‌های یکپارچگی به پایگاه داده‌ی **دورریختنی** PostgreSQL با pgvector و یک پایگاه
+Redis جدا نیاز دارند. `GANJEH_TEST_DATABASE_URL` را با نشانی SQLAlchemy برای asyncpg و
+`GANJEH_TEST_REDIS_URL` را با نشانی Redis آزمایشی تنظیم کن. آزمون‌ها ساختار پایگاه داده
+را تغییر می‌دهند و جدول‌ها و Redis را خالی می‌کنند. از آرشیو واقعی استفاده نکن.
+بدون این سرویس‌ها بخشی از آزمون‌ها اجرا نمی‌شوند. [تنظیمات CI](.github/workflows/ci.yml)
 
-```bash
-uv run ruff check . && uv run ruff format --check . && uv run mypy && uv run pytest
+## ارسال تغییر
+
+هر PR را به یک رفتار محدود کن. عنوان امری با قالب Conventional Commits بنویس.
+مشکل، تغییر و بررسی‌هایی را که واقعاً انجام دادی بگو. برای تغییر قالب پیام،
+نمونه‌ی آزمایشی تلگرام و بله را هم اضافه کن. تصمیم‌های معماری را در
+[راهنمای معماری](docs/adr) ثبت کن. خروجی آرشیو، پیام خصوصی، اطلاعات بانکی و کلیدها
+نباید وارد لاگ، نمونه‌ی آزمایشی یا گزارش خطا شوند.
+
+برای تغییر جست‌وجو، دو نسخه را با داده‌ی ثابت و یکسان مقایسه کن:
+
+<div dir="ltr">
+
+```sh
+uv run --offline --no-sync python eval/run_eval.py --embedder none --embedder hash
 ```
 
-- پیام کامیت‌ها با قالب Conventional Commits نوشته شوند، مثل `feat(bot): …` یا `fix(search): …`.
-- هر رفتار جدید باید تست داشته باشد. برای تغییرات ربات، fixture هم برای تلگرام و هم برای بله لازم است.
-- اگر جستجو را تغییر می‌دهی، اعداد ارزیابی قبل و بعد را در PR بگذار.
-- محتوای پیام را هرگز لاگ نکن. توکن، شماره‌ی تلفن واقعی یا اطلاعات بانکی واقعی هم نباید در تست‌ها باشد.
-- برای تصمیم‌های معماری یک ADR در `docs/adr/` بنویس.
+</div>
 
-## از کجا شروع کنم؟
-
-issueهای دارای برچسب `good first issue` را ببین. اضافه‌کردن پرسش‌های فارسی واقعی‌تر به مجموعه‌ی ارزیابی
-(`eval/build_dataset.py`) یکی از ارزشمندترین کمک‌هاست.
+[مقایسه‌ی مدل‌ها](eval/README.md) را در Actions اجرا کن. کنار نتیجه، اجرای مربوط،
+نسخه‌ی داده و محدودیت‌ها را بنویس. تنظیم مدل را با پرسش‌های آزمون انجام نده.
+برای ساخت مجموعه‌ی مستقل، **پیش از دیدن رتبه‌ها** یادداشت و پرسش ساختگی بنویس.
+مجموعه‌ی ثابت را دست نزن و نمونه‌ها را جدا بفرست.
 
 </div>

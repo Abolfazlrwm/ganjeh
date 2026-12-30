@@ -5,7 +5,7 @@
 
 | Project | License | How Ganjeh uses it | Why |
 |---|---|---|---|
-| bank-sms-ir | MIT | Python dependency, pinned to the v0.1.0 commit archive | Zero-dependency, typed library with a golden corpus; not on PyPI yet, and an archive URL needs no `git` in image builds |
+| bank-sms-ir | MIT | Pinned [v0.3.2 release wheel](https://github.com/Abolfazlrwm/bank-sms-ir/releases/tag/v0.3.2) | The lockfile records the distribution hash. Image builds do not need a Git checkout of the parser. |
 | sokhan | PolyForm Noncommercial | Separate service over its OpenAI-compatible `/v1/audio/transcriptions` | Copying its code into an MIT project is not allowed by its license; an HTTP boundary also lets any Whisper-compatible server replace it |
 | docubot | MIT | Algorithms copied with attribution: Reciprocal Rank Fusion and the provider pattern for embeddings/LLM | docubot is Django; Ganjeh is async SQLAlchemy, so the code cannot be imported, only adapted |
 | rategate | Apache-2.0 | Token-bucket Lua script ported (attributed in `ratelimit.py`) | rategate is Go; the atomic Redis script is the reusable part |
