@@ -7,6 +7,7 @@ import logging
 import os
 import threading
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -24,6 +25,7 @@ from ganjeh_core.search.memory import rank_vectors
 from ganjeh_core.search.pg import PgSearch
 from ganjeh_core.search.scoring import ChunkHit, SearchPage, rrf_fuse, within_margin
 from ganjeh_core.search.topics import competing_topic
+from ganjeh_core.search.wording import matching_passages
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import term_frequencies
 
@@ -194,6 +196,44 @@ def ranked_page(
     return raw, SearchPage([], suggestions=page.hits, topic_supported=False)
 
 
+def search_with_wording(
+    provider: EmbeddingProvider,
+    query: str,
+    keyword: list[ChunkHit],
+    passages: list[Passage],
+    *,
+    limit: int,
+    weight: float,
+    margin: float | None,
+    floor: float | None,
+) -> tuple[list[ChunkHit], SearchPage, SearchPage]:
+    raw, prior = ranked_page(
+        provider, query, keyword, passages, limit=limit, weight=weight, margin=margin, floor=floor
+    )
+    if not raw or any(hit.exact for hit in keyword):
+        return raw, prior, prior
+    positions = matching_passages(query, [p.text for p in passages])
+    if positions is None:
+        return raw, prior, prior
+    if not positions:
+        deferred = SearchPage(
+            [], suggestions=prior.hits or prior.suggestions, topic_supported=False
+        )
+        return raw, prior, deferred
+
+    # A phrase can be outside the original five. Restrict both rankings to the
+    # supporting chunks, not all chunks of a matching item.
+    allowed = {passages[i].chunk_id for i in positions}
+    hits = rrf_fuse(
+        [hit for hit in keyword if hit.chunk_id in allowed],
+        [hit for hit in raw if hit.chunk_id in allowed],
+        limit=limit,
+        vector_weight=weight,
+    )
+    page = SearchPage([replace(hit, match="wording") for hit in hits])
+    return raw, prior, page
+
+
 class PilotSearch(PgSearch):
     async def search_page(
         self,
@@ -211,7 +251,7 @@ class PilotSearch(PgSearch):
         passages = await self._passages(session, ctx, query, limit=limit, tag=tag, day=day)
 
         def retrieve(provider: EmbeddingProvider) -> SearchPage:
-            _, page = ranked_page(
+            _, _, page = search_with_wording(
                 provider,
                 query,
                 keyword,

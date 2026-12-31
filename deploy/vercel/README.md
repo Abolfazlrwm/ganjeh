@@ -50,6 +50,19 @@ can still defer useful synonyms or miss a subject change. See the
 [paired results](../../eval/README.md#does-the-note-cover-the-subject).
 A list made entirely of vector hits is labeled as suggestions.
 
+The last check compares short Persian phrases against this account's current
+passages. A recognized spelling or synonym needs a second concept in the same
+clause. The pilot ranks matching passages with the existing vectors, even if
+they missed the first five. It does not change saved text or the index.
+Bare references and verified codes take precedence.
+
+Mirror directions assume a left-hand-drive vehicle. The pilot can match
+`آینهٔ راست` with `آینه بغل سمت شاگرد`, not an arbitrary occurrence of
+`شاگرد`. Explicit steering information, a mixed direction or an ambiguous
+phrase disables that inference. An opposite-side match alone is not a source
+for `/ask`. These are [limited phrasing rules](../../eval/README.md#persian-wording-and-colloquial-forms),
+not a general Persian paraphrase model.
+
 For an uncertain search, `نمایش پیشنهادهای نزدیک` opens the list once within
 five minutes. The bot reads the referenced passages again, without a second
 embedding call. A deleted or replaced passage disappears from that list. An

@@ -37,7 +37,8 @@ def test_notebooks_have_separate_targets_and_questions() -> None:
 
 
 def test_topic_notebooks_are_disjoint_from_the_older_archives() -> None:
-    for split, size in (("contrasts", 24), ("subjects", 30)):
+    older = ["dev", "test", "pilot"]
+    for split, size in (("contrasts", 24), ("subjects", 30), ("wording", 28)):
         hashes = {}
         docs, queries = load(split, hashes)
         assert len(docs) == size
@@ -48,14 +49,12 @@ def test_topic_notebooks_are_disjoint_from_the_older_archives() -> None:
         }
         assert set(hashes) == {f"notebooks/{split}.jsonl"}
         prompts = {search_text(row["input"]) for row in queries}
-        older = ["dev", "test", "pilot"]
-        if split == "subjects":
-            older.append("contrasts")
         for other in older:
             previous, cases = load(other, {})
             assert docs.keys().isdisjoint(previous)
             assert set(docs.values()).isdisjoint(previous.values())
             assert prompts.isdisjoint(search_text(case["input"]) for case in cases)
+        older.append(split)
 
 
 def test_pilot_replay_does_not_retune_the_deployed_cutoff(monkeypatch, tmp_path):
@@ -294,3 +293,65 @@ def test_topic_report_preserves_the_old_list_and_counts_the_cost_of_deferral() -
             assert direct["empty_when_absent"] > earlier["empty_when_absent"]
             for group, percent in (("paraphrase", 90), ("controls", 97)):
                 assert direct[group]["hits_at_5"] * 100 >= earlier[group]["hits_at_5"] * percent
+
+
+def test_recorded_wording_preserves_answers_and_does_not_add_false_replies() -> None:
+    from ganjeh_core.search.wording import matching_passages
+
+    folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
+    report = json.loads((folder / "pilot-wording.json").read_bytes())
+    raw = (folder / "pilot-wording.rankings.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == report["rankings_sha256"]
+    hashes = {}
+    gained = 0
+    for split, records in json.loads(raw).items():
+        docs, cases = load(split, hashes)
+        labels = list(docs)
+        rows = [Result(**event) for event in records]
+        block = report[split]
+        assert block["queries"] == len(rows) == len(cases)
+        assert block["documents"] == len(docs)
+        assert block["wording_matches"] == sum(bool(row.wording) for row in rows)
+        assert block["opposite_side"] == sum(row.wording == [] for row in rows)
+        assert block["suggestion_buttons"] == sum(
+            not row.first_reply and bool(row.expanded) for row in rows
+        )
+        for mode in ("before_wording", "first_reply", "hybrid", "expanded"):
+            assert block[mode] == metrics(rows, mode)
+        for row, case in zip(rows, cases, strict=True):
+            assert row.expected == case["expected"] and row.variant == case["variant"]
+            indices = matching_passages(search_text(case["input"]), list(docs.values()))
+            assert row.wording == (None if indices is None else [labels[i] for i in indices])
+            targets = set(row.expected)
+            before = targets.intersection(row.before_wording)
+            after = targets.intersection(row.first_reply)
+            assert before <= after
+            assert targets.intersection(row.hybrid) <= set(row.expanded)
+            if not targets and not row.before_wording:
+                assert not row.first_reply
+            if row.variant == "identifier":
+                assert row.first_reply == row.before_wording
+            gained += len(after - before)
+    assert gained > 0 and hashes == report["sha256"]
+
+
+def test_wording_on_the_earlier_topic_recording() -> None:
+    from eval.replay_topics import replay_topics
+    from ganjeh_core.search.wording import matching_passages
+
+    # This recording predates the wording run and used a different CPU.
+    changed = []
+    for name, prior in replay_topics().items():
+        docs, cases = load(name, {})
+        labels = list(docs)
+        for case, row in zip(cases, prior, strict=True):
+            indices = matching_passages(search_text(case["input"]), list(docs.values()))
+            if indices is None:
+                continue
+            assert len(indices) <= 1  # No full vector ordering needed for these rows.
+            hits = [labels[i] for i in indices]
+            assert set(row.expected).intersection(row.first_reply) <= set(hits)
+            if not row.first_reply and hits:
+                assert hits == row.expected
+                changed.extend(hits)
+    assert changed == ["mirror"]

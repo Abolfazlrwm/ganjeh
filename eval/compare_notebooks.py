@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ganjeh_core.providers.embeddings import EmbeddingProvider
 
 HERE = Path(__file__).parent
-PAIRED = ("contrasts", "subjects")
+PAIRED = ("contrasts", "subjects", "wording")
 
 
 @dataclass
@@ -37,14 +37,27 @@ class Result:
     neighbors: list[float] | None = None
     deferred: bool | None = None
     topic_supported: bool | None = None
+    wording: list[str] | None = None  # None: unchanged, []: opposite side only.
 
     @property
     def before_topic(self) -> list[str]:
-        return self.hybrid if self.topic_supported is False else self.first_reply
+        return self.hybrid if self.topic_supported is False else self.before_wording
+
+    @property
+    def before_wording(self) -> list[str]:
+        return [] if self.deferred else self.hybrid
 
     @property
     def first_reply(self) -> list[str]:
-        return [] if self.deferred else self.hybrid
+        return self.before_wording if self.wording is None else self.wording
+
+    @property
+    def expanded(self) -> list[str]:
+        return self.wording or self.hybrid
+
+    @property
+    def partial(self) -> bool:
+        return self.topic_supported is False if self.wording is None else not self.wording
 
     def withhold(self, floor: float | None) -> bool:
         return (
@@ -221,13 +234,14 @@ def replay(
         lookup = is_lookup(prompt)
         topic_supported = None
         deferred = None
+        wording = None
         if on_demand is None or lookup:
             raw = [] if lookup else vectors(prompt)
             hybrid = ranked(keyword, raw)
             if on_demand is not None:
                 deferred = False
         else:
-            raw, page = pilot_search.ranked_page(
+            raw, page, reviewed = pilot_search.search_with_wording(
                 on_demand,
                 prompt,
                 keyword,
@@ -241,6 +255,8 @@ def replay(
             deferred = bool(page.suggestions)
             topic_supported = page.topic_supported
             hybrid = [labels[hit.item_id] for hit in page.hits or page.suggestions]
+            if reviewed is not page:
+                wording = [labels[hit.item_id] for hit in reviewed.hits]
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
             # Vector-only is a separate control, outside the timed hybrid lookup.
@@ -262,6 +278,7 @@ def replay(
             neighbors,
             deferred,
             topic_supported,
+            wording,
         )
         if on_demand is not None:
             # Score the previous policy outside the timer, without a second document pass.
@@ -277,6 +294,13 @@ def replay(
             )
             assert [labels[h.item_id] for h in prior.hits] == result.before_topic
             assert [labels[h.item_id] for h in prior.hits or prior.suggestions] == hybrid
+            if not lookup:
+                assert [labels[h.item_id] for h in page.hits] == result.before_wording
+                assert [labels[h.item_id] for h in reviewed.hits] == result.first_reply
+                assert [
+                    labels[h.item_id] for h in reviewed.hits or reviewed.suggestions
+                ] == result.expanded
+                assert (reviewed.topic_supported is False) == result.partial
         rows.append(result)
     return rows, {
         "index_ms": index_ms,
@@ -328,10 +352,16 @@ def notebook_report(
         }
         if on_demand:
             summary[split]["before_topic"] = metrics(rows, "before_topic")
+            summary[split]["before_wording"] = metrics(rows, "before_wording")
             summary[split]["first_reply"] = metrics(rows, "first_reply")
+            summary[split]["expanded"] = metrics(rows, "expanded")
+            summary[split]["wording_matches"] = sum(bool(row.wording) for row in rows)
+            summary[split]["opposite_side"] = sum(row.wording == [] for row in rows)
             summary[split]["topic_checks"] = sum(row.topic_supported is not None for row in rows)
             summary[split]["topic_deferrals"] = sum(row.topic_supported is False for row in rows)
-            summary[split]["suggestion_buttons"] = sum(row.deferred is True for row in rows)
+            summary[split]["suggestion_buttons"] = sum(
+                not row.first_reply and bool(row.expanded) for row in rows
+            )
     raw = (json.dumps(rankings, allow_nan=False) + "\n").encode()
     rankings_path.write_bytes(raw)
     return {

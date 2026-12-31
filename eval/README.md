@@ -388,6 +388,59 @@ checks confirmed the original passage. These results show the effect of
 requiring a competing phrase, not a demonstrated benefit from the extra
 embedding call. A shared phrase can still hide a difference in meaning.
 
+### Persian wording and colloquial forms
+
+The [wording notebook](notebooks/wording.jsonl) was [frozen before scoring](https://github.com/Abolfazlrwm/ganjeh/commit/e8502146abd585478882d8df0b0b1269d25e20ca).
+It pairs each note with a paraphrase, a direct search and a missing subject.
+It exercises a small vocabulary, different spellings, ambiguous car parts
+and expressions outside the vocabulary. All six notebooks are synthetic and
+single-author. The earlier mirror miss motivated the change. These are
+regressions and targeted examples, not estimates of user traffic.
+
+The pilot compares word sequences within a clause, not across notes. A
+spelling variant needs a second concept. For example, `گذرنامهٔ کودک` and
+`پاسپورت کودک` qualify; `پاسپورت` alone does not. The mirror rule is separate:
+for a left-hand-drive car, a passenger mirror can be the right mirror. It
+does not generally treat `شاگرد` and `راست` as synonyms.
+
+[CPU run](https://github.com/Abolfazlrwm/ganjeh/actions/runs/53045324035) · [Summary](results/notebooks/pilot-wording.json) · [Raw rankings](results/notebooks/pilot-wording.rankings.json)
+
+Compare the preceding topic rule with the new first reply **in the same run**.
+The first four numeric columns cover single-target searches. Expanded assumes
+every suggestion button is opened, not observed clicks. False replies count
+absent queries with any immediately visible note.
+
+| Archive | Single targets | Rank 1 | Top 5 | Expanded top 5 | False replies |
+|---|---:|---:|---:|---:|---:|
+| Development | 96 | 64 → 64 | 79 → 79 | 85 | 11 → 11 of 24 |
+| Earlier test | 144 | 98 → 99 | 114 → 115 | 122 | 16 → 16 of 36 |
+| Earlier pilot | 36 | 28 → 28 | 33 → 33 | 33 | 4 → 4 of 6 |
+| Contrasts | 48 | 34 → 34 | 41 → 41 | 43 | 16 → 16 of 24 |
+| Subjects | 60 | 39 → 39 | 49 → 49 | 50 | 14 → 14 of 30 |
+| Wording | 56 | 49 → 51 | 52 → 54 | 55 | 17 → 17 of 28 |
+
+Three previously deferred answers reached rank one: a mirror on the earlier
+test, then a vehicle mirror and a tax portal password lookup on wording. No
+previously correct top-five target disappeared and no new false reply was
+introduced. The 17 false replies on wording remain a limitation. The expanded
+lists did not gain any correct top-five targets. The improvement was in what
+the bot showed first. All four multi-note searches still returned their full
+expected sets.
+
+Run the pilot notebook workflow above. `hybrid` and `deferred` describe the
+prior ranking and screen. `before_wording` is the corresponding first reply.
+`wording` is omitted if unchanged; a list contains the grounded notes and an
+empty list means only the opposite side matched. Compare `first_reply` with
+`expanded` to separate direct results from an extra action.
+
+Do not subtract these scores from the [earlier topic run](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52974901734).
+The model graph, input hashes and keyword lists matched, but the older run
+used an EPYC 9V74 and this one used an EPYC 7763. On 290 of the original 508
+queries, the pre-wording list or deferral differed. The cause was not isolated.
+The test p95 here was 607.117316 ms excluding database and messenger latency.
+Replaying the wording rule against the older frozen lists changes only the
+mirror lookup. The recorded comparisons are checked in the notebook unit tests.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note
