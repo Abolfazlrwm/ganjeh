@@ -209,6 +209,19 @@ are unedited outputs. Rows follow the input order within each notebook. The
 summary records the data and ranking hashes, the model revision and the floor.
 `--suite notebooks --embedder hash` only tests the harness, not semantics.
 
+### Identifier regression
+
+The comparison above predates exact lookup. In the [E5 base rerun](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52955393370),
+all 12 test identifiers ranked first, up from 11. The bib number `1926` had
+fallen outside the first five. It now returns only the matching note. This is
+one author's synthetic notebook, reused after inspecting the failures, not a
+new blind test. The 72 test paraphrase lists did not change. See the
+[summary](results/notebooks/identifiers-e5-base.json) and
+[ordered results](results/notebooks/identifiers-e5-base.rankings.json).
+
+A bare reference skips query embedding in the product. The benchmark still
+runs the vector-only control, outside the hybrid timer for these queries.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

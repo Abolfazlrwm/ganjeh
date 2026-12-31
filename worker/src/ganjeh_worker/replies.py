@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from ganjeh_core.jalali import format_jalali
+from ganjeh_core.search.identifiers import Identifier
 from ganjeh_core.store import ItemView
 from ganjeh_core.text import snippet, to_persian_digits
 
@@ -70,10 +71,28 @@ def saved(item: ItemView, extra: str = "") -> str:
     return "\n".join(lines)
 
 
-def item_line(index: int, item: ItemView, preview: str | None = None) -> str:
+def _preview(text: str, reference: Identifier | None) -> str:
+    short = snippet(text, 140)
+    if reference is None or len(text) <= 140 or reference.matches(short):
+        return short
+    words = text.split()
+    for pos, word in enumerate(words):
+        if reference.matches(word):
+            start = pos
+            remaining = (138 - len(word)) // 2
+            while start and len(words[start - 1]) + 1 <= remaining:
+                start -= 1
+                remaining -= len(words[start]) + 1
+            return "…" + snippet(" ".join(words[start:]), 139)
+    return short
+
+
+def item_line(
+    index: int, item: ItemView, preview: str | None = None, *, reference: Identifier | None = None
+) -> str:
     when = format_jalali(item.created_at, with_time=False)
     head = f"{num(index)}. {KIND_LABEL.get(item.kind, '')} {item_ref(item.id)} · {when}"
-    body = snippet(preview or item.title or item.summary or item.body or item.url or "", 140)
+    body = _preview(preview or item.title or item.summary or item.body or item.url or "", reference)
     lines = [head]
     if body:
         lines.append(f"   {body}")
