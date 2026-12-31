@@ -1,4 +1,4 @@
-"""Tune fusion on odd target IDs and report results on even IDs. No test queries enter selection."""
+"""Compare pinned embedding models on the v2 benchmark or isolated notebooks."""
 
 from __future__ import annotations
 
@@ -15,10 +15,11 @@ from pathlib import Path
 from random import Random
 from statistics import mean, median
 
+from compare_notebooks import notebook_report
 from run_eval import BENCHMARK, DATA, build_embedder, dataset_hashes, load_jsonl
 
 from ganjeh_core.config import DEFAULT_VECTOR_MARGIN, DEFAULT_VECTOR_WEIGHT
-from ganjeh_core.providers.embeddings import FastEmbedProvider
+from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
 from ganjeh_core.search.memory import MemoryIndex
 from ganjeh_core.search.scoring import ChunkHit, rrf_fuse
 
@@ -88,24 +89,10 @@ def pinned_provider(model: str, revision: str) -> FastEmbedProvider:
     return FastEmbedProvider(model, model_path=model_path, threads=2)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--embedder", required=True)
-    parser.add_argument("--revision")
-    parser.add_argument("--out", type=Path, required=True)
-    args = parser.parse_args()
-    if args.revision and not args.embedder.startswith("local:"):
-        parser.error("Only local models accept --revision")
+def v2_report(provider: EmbeddingProvider) -> dict:
     corpus = load_jsonl(DATA / "corpus.jsonl")
     queries = load_jsonl(DATA / "queries.jsonl")
     ids = {row["id"]: i for i, row in enumerate(corpus)}
-    provider = (
-        pinned_provider(args.embedder.removeprefix("local:"), args.revision)
-        if args.revision
-        else build_embedder(args.embedder)
-    )
-    if provider is None:
-        parser.error("Tuning requires vectors")
     index = MemoryIndex(provider, vector_margin=DEFAULT_VECTOR_MARGIN)
     start = time.perf_counter()
     for row in corpus:
@@ -130,17 +117,10 @@ def main() -> None:
     best = max(tuning, key=lambda r: (r["mrr@10"], -abs(r["weight"] - 1)))["weight"]
     results = {mode: metrics(test, best, mode) for mode in ("keyword", "vector", "hybrid")}
     results["hybrid"]["recall@5_ci95_by_target"] = recall_interval(test, best)
-    report = {
+    return {
         "benchmark": BENCHMARK,
         "data": "Synthetic only; original single-author queries and a contributed extension.",
-        "commit": os.getenv("GITHUB_SHA"),
-        "run_id": os.getenv("GITHUB_RUN_ID"),
         "sha256": dataset_hashes("corpus.jsonl", "queries.jsonl"),
-        "embedder": args.embedder,
-        "model_revision": args.revision,
-        "python": platform.python_version(),
-        "fastembed": version("fastembed") if args.embedder.startswith("local:") else None,
-        "threads": 2 if args.revision else None,
         "documents": len(corpus),
         "dev_queries": len(dev),
         "test_queries": len(test),
@@ -157,12 +137,51 @@ def main() -> None:
         "query_ms_median": median(elapsed_ms),
         "query_ms_p95": sorted(elapsed_ms)[math.ceil(0.95 * len(elapsed_ms)) - 1],
     }
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--embedder", required=True)
+    parser.add_argument("--revision")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--suite", choices=("v2", "notebooks"), default="v2")
+    args = parser.parse_args()
+    if args.revision and not args.embedder.startswith("local:"):
+        parser.error("Only local models accept --revision")
+    provider = (
+        pinned_provider(args.embedder.removeprefix("local:"), args.revision)
+        if args.revision
+        else build_embedder(args.embedder)
+    )
+    if provider is None:
+        parser.error("Model comparison requires vectors")
+    args.out.parent.mkdir(exist_ok=True, parents=True)
+    if args.suite == "notebooks":
+        results = notebook_report(
+            provider,
+            DEFAULT_VECTOR_WEIGHT,
+            DEFAULT_VECTOR_MARGIN,
+            args.out.with_suffix(".rankings.json"),
+        )
+    else:
+        results = v2_report(provider)
+    report = {
+        "commit": os.getenv("GITHUB_SHA"),
+        "run_id": os.getenv("GITHUB_RUN_ID"),
+        "embedder": args.embedder,
+        "model_revision": args.revision,
+        "python": platform.python_version(),
+        "fastembed": version("fastembed") if args.embedder.startswith("local:") else None,
+        "threads": 2 if args.revision else None,
+        **results,
+    }
     if platform.system() == "Linux":
         import resource  # noqa: PLC0415 - Linux reports peak RSS in KiB
 
         report["peak_rss_kib"] = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    args.out.parent.mkdir(exist_ok=True, parents=True)
-    args.out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    args.out.write_text(
+        json.dumps(report, ensure_ascii=False, indent=2, allow_nan=False) + "\n", encoding="utf-8"
+    )
 
 
 if __name__ == "__main__":

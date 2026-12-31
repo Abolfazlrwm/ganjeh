@@ -54,6 +54,10 @@ class Settings(BaseSettings):
     hybrid_vector_weight: float = DEFAULT_VECTOR_WEIGHT
     # drop vector hits more than this below the best similarity (None = keep all)
     vector_margin: float | None = DEFAULT_VECTOR_MARGIN
+    # In hybrid search only, require this cosine when BM25 has no candidates.
+    hybrid_fallback_min_cosine: float | None = Field(
+        default=None, ge=-1.0, le=1.0, allow_inf_nan=False
+    )
 
     # optional LLM for /ask, summaries and tags: any OpenAI-compatible endpoint
     # (Ollama, vLLM, llama.cpp, OpenRouter, ...) or none

@@ -69,8 +69,16 @@ def rrf_fuse(
     limit: int,
     k: int = RRF_K,
     vector_weight: float = 1.0,
+    fallback_min_cosine: float | None = None,
 ) -> list[SearchHit]:
-    """Fuse two chunk rankings at item level (weighted RRF; keyword weight is 1)."""
+    """Fuse ranked chunks by item. The fallback floor uses the top cosine, not RRF scores."""
+    if (
+        fallback_min_cosine is not None
+        and not keyword
+        and vector
+        and vector[0].score < fallback_min_cosine
+    ):
+        return []
     weights: dict[int, float] = defaultdict(float)
     best_chunk: dict[int, tuple[float, int]] = {}
     signals: dict[int, set[str]] = defaultdict(set)

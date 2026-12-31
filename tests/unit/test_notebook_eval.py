@@ -1,0 +1,150 @@
+from __future__ import annotations
+
+import hashlib
+import json
+from collections import Counter
+from pathlib import Path
+
+from eval.compare_notebooks import (
+    Result,
+    choose_floor,
+    load,
+    metrics,
+    paired_changes,
+    replay,
+    search_text,
+)
+from ganjeh_core.search.memory import MemoryIndex
+
+
+def test_notebooks_have_separate_targets_and_questions() -> None:
+    names, texts, questions = set(), set(), set()
+    for split, size in (("dev", 48), ("test", 72), ("pilot", 36)):
+        docs, searches = load(split, {})
+        assert len(docs) == size
+        prompts = {search_text(row["input"]) for row in searches}
+        assert names.isdisjoint(docs)
+        assert texts.isdisjoint(docs.values())
+        assert questions.isdisjoint(prompts)
+        names.update(docs)
+        texts.update(docs.values())
+        questions.update(prompts)
+        if split != "pilot":
+            counts = Counter(row["variant"] for row in searches)
+            assert counts.pop("paraphrase") == size
+            assert counts.pop("absent") == size // 2
+            assert len(counts) == 6 and set(counts.values()) == {size // 6}
+
+
+def test_floor_is_strict_and_only_applies_without_a_keyword_match() -> None:
+    vector_only = Result("absent", [], [], ["a"], ["a"], 0.41)
+    lexical = Result("absent", [], ["b"], ["a"], ["a", "b"], 0.1)
+    assert not vector_only.withhold(None)
+    assert not vector_only.withhold(0.41)
+    assert vector_only.withhold(0.42)
+    assert not lexical.withhold(0.42)
+    assert choose_floor([lexical]) is None
+    assert choose_floor([vector_only, lexical]) == 0.42
+
+
+def test_floor_protects_new_paraphrase_hits_and_every_control_hit() -> None:
+    absent = Result("absent", [], [], ["b"], ["b"], 0.5)
+    weak = Result("paraphrase", ["a"], [], ["a"], ["a"], 0.49)
+    strong = Result("paraphrase", ["b"], [], ["b"], ["b"], 0.8)
+    control = Result("typo", ["c"], [], ["c"], ["c"], 0.48)
+    already_found = Result("paraphrase", ["c"], ["c"], ["c"], ["c"], 0.9)
+    nine_gains = [absent, weak, already_found, *([strong] * 8)]
+    assert choose_floor(nine_gains) is None
+    assert choose_floor([*nine_gains, strong]) == 0.51
+    assert choose_floor([*nine_gains, strong, control]) is None
+
+
+def test_counts_kinds_of_questions_separately_and_keeps_losses() -> None:
+    rows = [
+        Result("paraphrase", ["a"], [], ["a"], ["a"], 0.7),
+        Result("paraphrase", ["b"], ["b"], ["a"], ["a"], 0.8),
+        Result("literal", ["c"], ["c"], ["a"], ["a", "c"], 0.6),
+        Result("multiple", ["a", "b"], ["a"], ["a"], ["a"], 0.7),
+        Result("absent", [], [], ["b"], ["b"], 0.45),
+    ]
+    changes = paired_changes(rows)
+    assert changes["gained"] == changes["lost"] == 1
+    stats = metrics(rows, "hybrid", 0.5)
+    assert stats["single"] == {"queries": 3, "hits_at_1": 1, "hits_at_5": 2, "mrr_at_5": "1/2"}
+    assert stats["multiple"] == 1 and stats["all_expected_shown"] == 0
+    assert stats["absent"] == stats["empty_when_absent"] == 1
+    assert metrics(rows, "hybrid")["empty_when_absent"] == 0
+
+
+def test_replay_ranks_like_the_configured_search() -> None:
+    from ganjeh_core.config import DEFAULT_VECTOR_MARGIN, DEFAULT_VECTOR_WEIGHT
+    from ganjeh_core.providers.embeddings import HashEmbedding
+
+    index = MemoryIndex(HashEmbedding(32), DEFAULT_VECTOR_WEIGHT, DEFAULT_VECTOR_MARGIN)
+    docs, cases = load("pilot", {})
+    labels = list(docs)
+    rows, _ = replay(index, docs, cases)
+    index.fallback_min_cosine = 0.5
+    for case, row in zip(cases, rows, strict=True):
+        for mode in ("keyword", "vector", "hybrid"):
+            hits = index.search(search_text(case["input"]), limit=5, mode=mode)
+            withheld = mode == "hybrid" and row.withhold(index.fallback_min_cosine)
+            expected = [] if withheld else getattr(row, mode)
+            assert expected == [labels[hit.item_id] for hit in hits]
+
+
+def test_published_counts_replay_from_the_frozen_rankings() -> None:
+    hashes = {}
+    inputs = {split: load(split, hashes) for split in ("dev", "test", "pilot")}
+    folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
+    for name in ("multilingual-e5-small", "multilingual-e5-base", "bge-m3"):
+        report = json.loads((folder / f"{name}.json").read_bytes())
+        raw = (folder / f"{name}.rankings.json").read_bytes()
+        assert hashes == report["sha256"]
+        assert hashlib.sha256(raw).hexdigest() == report["rankings_sha256"]
+        records = json.loads(raw)
+        floor = report["fallback_floor"]
+        for split, (docs, cases) in inputs.items():
+            rows = [Result(**row) for row in records[split]]
+            if split == "dev":
+                assert floor == choose_floor(rows)
+            summary = report[split]
+            assert len(docs) == summary["documents"]
+            assert len(cases) == len(rows) == summary["queries"]
+            for case, row in zip(cases, rows, strict=True):
+                assert row.variant == case["variant"] and row.expected == case["expected"]
+                for shown in (row.keyword, row.vector, row.hybrid):
+                    assert len(shown) == len(set(shown)) <= 5
+                    assert set(shown) <= docs.keys()
+            assert paired_changes(rows) == summary["paraphrase_vs_keyword"]
+            for mode in ("keyword", "vector", "hybrid"):
+                assert metrics(rows, mode) == summary[mode]
+            assert metrics(rows, "hybrid", floor) == summary["guarded"]
+
+
+def test_notebook_tables_match_the_linked_model_and_mode() -> None:
+    root = Path(__file__).parents[2] / "eval"
+    text = (root / "README.md").read_text("utf-8")
+    for name in ("multilingual-e5-small", "multilingual-e5-base", "bge-m3"):
+        path = f"results/notebooks/{name}"
+        report = json.loads((root / f"{path}.json").read_bytes())
+        test = report["test"]
+        methods = {
+            "keyword": "| BM25",
+            "vector": f"]({path}.json) alone",
+            "hybrid": f"]({path}.json) + BM25",
+        }
+        if (floor := report["fallback_floor"]) is not None:
+            methods["guarded"] = f"{methods['hybrid']}, floor {floor}"
+        for mode, label in methods.items():
+            counts = test[mode]
+            para, control = counts["paraphrase"], counts["controls"]
+            row = (
+                f"{label} | {para['hits_at_1']}/{para['queries']} | "
+                f"{para['hits_at_5']}/{para['queries']} | "
+                f"{control['hits_at_5']}/{control['queries']} | "
+                f"{counts['empty_when_absent']}/{counts['absent']} |"
+            )
+            assert row in text
+        cost = f"]({path}.rankings.json) | {report['peak_rss_kib']} | {test['hybrid_ms_p95']} |"
+        assert cost in text

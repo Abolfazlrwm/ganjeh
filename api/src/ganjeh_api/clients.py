@@ -47,9 +47,8 @@ class Archive:
     async def index(self) -> PgSearch:
         async with self._lock:
             if self._index is None:
-                s = self.settings
-                embedder = await asyncio.to_thread(build_embedder, s)
-                self._index = PgSearch(embedder, s.hybrid_vector_weight, s.vector_margin)
+                embedder = await asyncio.to_thread(build_embedder, self.settings)
+                self._index = PgSearch.from_settings(self.settings, embedder)
             return self._index
 
     def check_origin(self, request: Request) -> None:

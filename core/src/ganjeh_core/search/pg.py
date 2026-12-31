@@ -21,6 +21,7 @@ from sqlalchemy import BigInteger, bindparam, delete, select, text
 from sqlalchemy.dialects.postgresql import ARRAY, insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ganjeh_core.config import Settings
 from ganjeh_core.db.models import Chunk, ChunkTerm, Item, ItemTag
 from ganjeh_core.providers.embeddings import EmbeddingProvider
 from ganjeh_core.search.chunking import chunk_text, index_text
@@ -76,10 +77,22 @@ class PgSearch:
         embedder: EmbeddingProvider | None,
         vector_weight: float = 1.0,
         vector_margin: float | None = None,
+        *,
+        fallback_min_cosine: float | None = None,
     ) -> None:
         self.embedder = embedder
         self.vector_weight = vector_weight
         self.vector_margin = vector_margin
+        self.fallback_min_cosine = fallback_min_cosine
+
+    @classmethod
+    def from_settings(cls, settings: Settings, embedder: EmbeddingProvider | None) -> PgSearch:
+        return cls(
+            embedder,
+            vector_weight=settings.hybrid_vector_weight,
+            vector_margin=settings.vector_margin,
+            fallback_min_cosine=settings.hybrid_fallback_min_cosine,
+        )
 
     async def index_item(
         self, session: AsyncSession, ctx: UserContext, item_id: int, content: str
@@ -207,7 +220,13 @@ class PgSearch:
             keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
         if mode in ("hybrid", "vector"):
             vector = await self.vector(session, ctx, query, tag=tag, day=day)
-        return rrf_fuse(keyword, vector, limit=limit, vector_weight=self.vector_weight)
+        return rrf_fuse(
+            keyword,
+            vector,
+            limit=limit,
+            vector_weight=self.vector_weight,
+            fallback_min_cosine=self.fallback_min_cosine if mode == "hybrid" else None,
+        )
 
     async def chunk_texts(
         self, session: AsyncSession, ctx: UserContext, chunk_ids: list[int]

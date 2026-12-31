@@ -4,6 +4,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from ganjeh_core.config import Settings
 from ganjeh_core.db.session import transaction
 from ganjeh_core.providers.embeddings import HashEmbedding
 from ganjeh_core.search.memory import MemoryIndex
@@ -107,6 +108,36 @@ async def test_finglish_vector_query_matches_reference_implementation(
             for a, b in zip(pg_hits, mem_hits, strict=True):
                 assert a.score == pytest.approx(b.score, rel=1e-6)
         assert (await search.vector(s, ctx, "ramz wifi kafe"))[0].item_id == ids[5]
+
+
+async def test_hybrid_floor_only_filters_unmatched_queries(
+    sessions: async_sessionmaker[AsyncSession], store: Store
+) -> None:
+    embedder = HashEmbedding(64)
+    default = PgSearch.from_settings(Settings(hybrid_fallback_min_cosine=None), embedder)
+    settings = Settings(hybrid_fallback_min_cosine=0.99)
+    guarded = PgSearch.from_settings(settings, embedder)
+    ctx, ids = await _seed(sessions, store, default)
+    memory = MemoryIndex(
+        embedder,
+        settings.hybrid_vector_weight,
+        settings.vector_margin,
+        fallback_min_cosine=settings.hybrid_fallback_min_cosine,
+    )
+    for item_id, doc in zip(ids, DOCS, strict=True):
+        memory.add(item_id, doc)
+
+    query = "پادکست نجوم"
+    async with sessions() as session:
+        assert not await default.keyword(session, ctx, query)
+        assert await default.search(session, ctx, query)
+        assert await guarded.search(session, ctx, query) == memory.search(query) == []
+        assert await guarded.search(session, ctx, query, mode="vector")
+        assert memory.search(query, mode="vector")
+        literal = "قسط وام"
+        hits = await default.search(session, ctx, literal)
+        assert hits == await guarded.search(session, ctx, literal)
+        assert [hit.item_id for hit in hits] == [hit.item_id for hit in memory.search(literal)]
 
 
 async def test_tag_filter_restricts_results(
