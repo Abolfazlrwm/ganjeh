@@ -1,0 +1,300 @@
+{"split": "dev", "variant": "paraphrase", "input": "/search مدل پاکت جارو برای اتاق مهمون", "expected": ["vacuum"]}
+{"split": "dev", "variant": "absent", "input": "/search پلاک دوچرخه", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "/search روانداز سنگین رو با چه دوری بشورم؟", "expected": ["washer"]}
+{"split": "dev", "variant": "keyboard", "input": "/search هواكش زيرزمين", "expected": ["basement"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟برای پارو زدن کنار دریاچه باید خودمون جلیقه ببریم؟", "expected": ["kayak"]}
+{"split": "dev", "variant": "absent", "input": "؟چراغ چک موتور", "expected": []}
+{"split": "dev", "variant": "absent", "input": "/search آموزش تعمیر پمپ بنزین ماشین", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "؟جای آب اتو رو چجوری دربیارم؟", "expected": ["steamer"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search ظرفای نوشیدنی رو کدوم طبقه بذارم که نشکنن؟", "expected": ["glass"]}
+{"split": "dev", "variant": "absent", "input": "؟هزینهٔ پست لپ‌تاپ", "expected": []}
+{"split": "dev", "variant": "literal", "input": "؟تمدید کارت مربیگری", "expected": ["registration"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟اسم اپی که باهاش صدای سازمو تنظیم کردم", "expected": ["tuner"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search کتونی‌هام رو بعد بدمینتون کجا ول کردم؟", "expected": ["shoes"]}
+{"split": "dev", "variant": "literal", "input": "/search بذر تربچه بالکن", "expected": ["seed"]}
+{"split": "dev", "variant": "typo", "input": "/search چشمه کوهپمیایی", "expected": ["trails"]}
+{"split": "dev", "variant": "identifier", "input": "؟خط ٨١٢", "expected": ["bus"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search آخرین بار چربی هواکش آشپزخونه رو کی گرفتم؟", "expected": ["hood"]}
+{"split": "dev", "variant": "absent", "input": "/search هزینهٔ تعویض باتری خودرو", "expected": []}
+{"split": "dev", "variant": "keyboard", "input": "/search كرايه قايق", "expected": ["kayak"]}
+{"split": "dev", "variant": "colloquial", "input": "؟از کنتور گاز عکس گرفته بودم؟", "expected": ["meter"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟بستهٔ نهال مرکباتم رو با چی رهگیری کنم؟", "expected": ["order"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟ساک سنگین رو موقع گشت توی شهر کجا بذاریم؟", "expected": ["station"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟میکروفون کوچیکه که به لباس می‌زدیم رو پس دادیم؟", "expected": ["audio"]}
+{"split": "dev", "variant": "absent", "input": "؟ثبت‌نام کلاس تنیس روی میز", "expected": []}
+{"split": "dev", "variant": "keyboard", "input": "؟تمرين گروه كر", "expected": ["choir"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟بستر آماده برای ساکولنت رو کیلویی از کجا بگیرم؟", "expected": ["soil"]}
+{"split": "dev", "variant": "absent", "input": "/search تمدید عضویت گروه فیلم", "expected": []}
+{"split": "dev", "variant": "absent", "input": "/search قیمت پیانوی دست‌دوم", "expected": []}
+{"split": "dev", "variant": "finglish", "input": "؟zang hayat", "expected": ["bell"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search از کدوم طرف ایستگاه به اجرای موسیقی نزدیک‌تریم؟", "expected": ["exit"]}
+{"split": "dev", "variant": "literal", "input": "؟سرویس پمپ آب", "expected": ["pump"]}
+{"split": "dev", "variant": "identifier", "input": "؟قفسه 217", "expected": ["shoes"]}
+{"split": "dev", "variant": "absent", "input": "/search نسخهٔ عینک طبی", "expected": []}
+{"split": "dev", "variant": "identifier", "input": "/search 7031", "expected": ["audio"]}
+{"split": "dev", "variant": "keyboard", "input": "؟زيرنويس مستند كوير", "expected": ["subs"]}
+{"split": "dev", "variant": "colloquial", "input": "/search سنگکیه جمعه تا کی بازه؟", "expected": ["bakery"]}
+{"split": "dev", "variant": "keyboard", "input": "/search كلاس جودوي مبتدي", "expected": ["judo"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟صبح روز تعطیل از کی نون تازه بخرم؟", "expected": ["bakery"]}
+{"split": "dev", "variant": "absent", "input": "؟مدارک لازم برای ویزای تحصیلی", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "/search نور پنجره برای سبزی خوردن چه ساعتی مناسبه؟", "expected": ["basil"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search به‌جای مایونز تو سالاد سیب‌زمینی چی بریزم؟", "expected": ["mayonnaise"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search تعویض سیم‌های راکتم چقدر آب خورد؟", "expected": ["racket"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟پول آموزش پیانو رو جلسه‌ای می‌دم یا چندتایی؟", "expected": ["lesson"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search هزینهٔ رد شدن از جادهٔ لب دریا تسویه شد؟", "expected": ["tunnel"]}
+{"split": "dev", "variant": "finglish", "input": "؟safi hood", "expected": ["hood"]}
+{"split": "dev", "variant": "absent", "input": "/search چطور لکهٔ جوهر رو پاک کنم؟", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "؟برای دورهٔ خمیرگیری چه لباسی لازمه؟", "expected": ["apron"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search مدارک لازم واسه تمدید مربیگری", "expected": ["registration"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟چارهٔ رطوبت پایین خونه", "expected": ["basement"]}
+{"split": "dev", "variant": "absent", "input": "/search صورت‌حساب دندان‌پزشکی", "expected": []}
+{"split": "dev", "variant": "absent", "input": "؟طرز تهیهٔ کیک آلبالو", "expected": []}
+{"split": "dev", "variant": "finglish", "input": "/search sharbat albalu", "expected": ["syrup"]}
+{"split": "dev", "variant": "colloquial", "input": "؟کلبه صبحونه می‌ده یا نه؟", "expected": ["cabin"]}
+{"split": "dev", "variant": "colloquial", "input": "؟لیوانا رو بالا بذارم یا پایین؟", "expected": ["glass"]}
+{"split": "dev", "variant": "literal", "input": "/search پیش‌بند کارگاه نان", "expected": ["apron"]}
+{"split": "dev", "variant": "absent", "input": "؟برنامهٔ کلاس غواصی استخر", "expected": []}
+{"split": "dev", "variant": "typo", "input": "؟قیجی هرص", "expected": ["prune"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search اگه امروز بخوام شنا کنم بدون هماهنگی می‌شه؟", "expected": ["pool"]}
+{"split": "dev", "variant": "keyboard", "input": "؟ريحان طاقچه", "expected": ["basil"]}
+{"split": "dev", "variant": "finglish", "input": "؟estakhr daneshgah", "expected": ["pool"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search رسیدگی به پمپ ساختمون با کیه؟", "expected": ["pump"]}
+{"split": "dev", "variant": "absent", "input": "؟سایز پردهٔ پذیرایی", "expected": []}
+{"split": "dev", "variant": "absent", "input": "/search هزینهٔ تمدید گواهینامه رانندگی", "expected": []}
+{"split": "dev", "variant": "absent", "input": "/search فاکتور عوض کردن کنتور آب", "expected": []}
+{"split": "dev", "variant": "literal", "input": "/search مصاحبه‌ها دیسک خاکستری", "expected": ["folder"]}
+{"split": "dev", "variant": "typo", "input": "؟ویدیوپروژگتور ورودی", "expected": ["projector"]}
+{"split": "dev", "variant": "colloquial", "input": "/search پیانومون چند جلسه یه بار حساب می‌شه؟", "expected": ["lesson"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟چی کار کردم که رادیاتور دفتر ساکت شد؟", "expected": ["radiator"]}
+{"split": "dev", "variant": "finglish", "input": "/search paye not", "expected": ["stand"]}
+{"split": "dev", "variant": "typo", "input": "/search مخزن اتوبحار", "expected": ["steamer"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search کاور مبل رو کی از شست‌وشو تحویل بگیرم؟", "expected": ["sofa"]}
+{"split": "dev", "variant": "typo", "input": "؟گیتاز سیم اضاقه", "expected": ["strings"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟واسه اولین جلسهٔ رزمی باید کیمونو بخرم؟", "expected": ["judo"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟برای صعود از خونه بطری پر ببرم؟", "expected": ["trails"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search عصارهٔ استخون رو چجوری فریز کردم؟", "expected": ["broth"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟اصل صدای مهمونا رو کدوم حافظه است؟", "expected": ["folder"]}
+{"split": "dev", "variant": "absent", "input": "؟قوانین حمل گیتار توی هواپیما", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "/search چرا صدای آیفون از دم در نمی‌اومد؟", "expected": ["bell"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟چراغ پله‌ها رو از کجا خاموش می‌کنن؟", "expected": ["lampbase"]}
+{"split": "dev", "variant": "identifier", "input": "/search ۴۰۹۲", "expected": ["clarinet"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search کجا مصرف گاز خونهٔ قبلی رو موقع تحویل ثبت کردم؟", "expected": ["meter"]}
+{"split": "dev", "variant": "absent", "input": "؟قیمت فروش مبل دونفره", "expected": []}
+{"split": "dev", "variant": "identifier", "input": "/search k47", "expected": ["stove"]}
+{"split": "dev", "variant": "absent", "input": "؟نتیجهٔ آزمایش تیروئید", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "/search تار زاپاس ساز شش‌سیم رو کجا نگه می‌دارم؟", "expected": ["strings"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search با حمل‌ونقل عمومی چطور برم محدودهٔ کارخونه‌ها؟", "expected": ["bus"]}
+{"split": "dev", "variant": "finglish", "input": "/search internet tadvin", "expected": ["router"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟اون دوتا قلمی برای موس کجا بود؟", "expected": ["battery"]}
+{"split": "dev", "variant": "typo", "input": "؟عصاره قلم قالب یح", "expected": ["broth"]}
+{"split": "dev", "variant": "literal", "input": "؟خروجی غربی مترو", "expected": ["exit"]}
+{"split": "dev", "variant": "colloquial", "input": "/search نعناعا چند روزه ریشه کردن؟", "expected": ["mint"]}
+{"split": "dev", "variant": "typo", "input": "/search هواگبری شوفاژ", "expected": ["radiator"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟راه جایگزین واسه افت سرعت موقع مونتاژ فیلم", "expected": ["router"]}
+{"split": "dev", "variant": "keyboard", "input": "؟سس سيب زميني", "expected": ["mayonnaise"]}
+{"split": "dev", "variant": "identifier", "input": "؟V19", "expected": ["vacuum"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟چقدر طول کشید قلمهٔ نعنا توی آب بگیره؟", "expected": ["mint"]}
+{"split": "dev", "variant": "identifier", "input": "/search ٦١٤٥", "expected": ["order"]}
+{"split": "dev", "variant": "colloquial", "input": "؟راکت تنیس رو چقدر حساب کرد؟", "expected": ["racket"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search قرار هم‌خوانی رو انداختن چه روزی؟", "expected": ["choir"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search مهلت فرستادن متن فارسی فیلم بیابون", "expected": ["subs"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search واسه صبح فردای شب‌مونی بین درختا تدارک ببینیم؟", "expected": ["cabin"]}
+{"split": "dev", "variant": "absent", "input": "/search رنگ موی زیتونی", "expected": []}
+{"split": "dev", "variant": "finglish", "input": "/search khak kaktus", "expected": ["soil"]}
+{"split": "dev", "variant": "literal", "input": "؟پتو دور کند", "expected": ["washer"]}
+{"split": "dev", "variant": "typo", "input": "/search امانات راهاهن چمدون", "expected": ["station"]}
+{"split": "dev", "variant": "identifier", "input": "؟5386", "expected": ["sofa"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟قطعهٔ سرشعله برای پیک‌نیک رو از کجا گیر آوردم؟", "expected": ["stove"]}
+{"split": "dev", "variant": "finglish", "input": "؟avarez tunel", "expected": ["tunnel"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟تربچه رو توی گلدون چقدر عمیق بکارم؟", "expected": ["seed"]}
+{"split": "dev", "variant": "colloquial", "input": "/search باتری ماوسا کجا بود؟", "expected": ["battery"]}
+{"split": "dev", "variant": "absent", "input": "؟عوارض خروج از کشور", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "/search ابزار کوتاه کردن شاخه‌ها مال کجا بود؟", "expected": ["prune"]}
+{"split": "dev", "variant": "absent", "input": "/search ساعت حرکت اتوبوس فرودگاه", "expected": []}
+{"split": "dev", "variant": "paraphrase", "input": "؟نوشیدنی قرمزه رو چه‌قدر رقیق کنم؟", "expected": ["syrup"]}
+{"split": "dev", "variant": "literal", "input": "/search کوک سه‌تار", "expected": ["tuner"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟اون پایه‌ای که ورق نت می‌ذاریم روش رو کی باید برگردونم؟", "expected": ["stand"]}
+{"split": "dev", "variant": "paraphrase", "input": "؟ساز بادیم کی از تعمیرگاه میاد؟", "expected": ["clarinet"]}
+{"split": "dev", "variant": "absent", "input": "؟اجارهٔ سالن برای عروسی", "expected": []}
+{"split": "dev", "variant": "keyboard", "input": "/search كليد راه پله", "expected": ["lampbase"]}
+{"split": "dev", "variant": "paraphrase", "input": "/search چرا روی پردهٔ نمایش هیچی نمی‌افتاد؟", "expected": ["projector"]}
+{"split": "test", "variant": "absent", "input": "/search موجودی کارت هدیه", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "/search از کجا بفهمم کشتی فردا کی راه می‌افته؟", "expected": ["ferry"]}
+{"split": "test", "variant": "identifier", "input": "/search اسفنج 165", "expected": ["fish"]}
+{"split": "test", "variant": "identifier", "input": "/search قطعه 4813", "expected": ["oven"]}
+{"split": "test", "variant": "finglish", "input": "/search akse radiology", "expected": ["lab"]}
+{"split": "test", "variant": "absent", "input": "/search کمربند عقب ماشین رو برای معاینه فنی کجا خریدم؟", "expected": []}
+{"split": "test", "variant": "identifier", "input": "/search 1926", "expected": ["race"]}
+{"split": "test", "variant": "paraphrase", "input": "/search صفرشویی اتاق ماشین نوبت می‌خواد؟", "expected": ["wash"]}
+{"split": "test", "variant": "paraphrase", "input": "؟کد اون یراقی که نمی‌ذاره در کمد آشپزخونه بکوبه", "expected": ["hinge"]}
+{"split": "test", "variant": "absent", "input": "؟نسخهٔ آخر طرح لوگو", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟موقع قطع آب چی رو خاموش کنم؟", "expected": ["water"]}
+{"split": "test", "variant": "absent", "input": "؟آدرس کلاس چاپ روی پارچه", "expected": []}
+{"split": "test", "variant": "keyboard", "input": "/search مهمانپذير نزديك بازار", "expected": ["hostel"]}
+{"split": "test", "variant": "paraphrase", "input": "؟تمرین درمانی برای کتف توی کدوم اتاق بود؟", "expected": ["physio"]}
+{"split": "test", "variant": "literal", "input": "؟فنر کلید فاصله", "expected": ["keycaps"]}
+{"split": "test", "variant": "paraphrase", "input": "/search آخرش واسه بستن چمدون قطعهٔ نو خریدیم؟", "expected": ["suitcase"]}
+{"split": "test", "variant": "keyboard", "input": "/search شابلون با الكل تميز", "expected": ["stencil"]}
+{"split": "test", "variant": "paraphrase", "input": "/search برای پرینتر کلاس کدوم کارتریج رو سفارش بدم؟", "expected": ["printer"]}
+{"split": "test", "variant": "finglish", "input": "؟ghalam moo badbezani", "expected": ["brush"]}
+{"split": "test", "variant": "finglish", "input": "/search kashi hamam", "expected": ["tiles"]}
+{"split": "test", "variant": "paraphrase", "input": "؟چی کار کردم صبحونهٔ قارچ و تخم مرغ آب نندازه؟", "expected": ["omelette"]}
+{"split": "test", "variant": "colloquial", "input": "/search تست شنوایی رو چاپ می‌کنن؟", "expected": ["hearing"]}
+{"split": "test", "variant": "identifier", "input": "؟8243", "expected": ["tailor"]}
+{"split": "test", "variant": "absent", "input": "؟طرز تهیهٔ قهوهٔ سرد", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟دونه‌های خوراک پیشی کجای خونه‌ست؟", "expected": ["food"]}
+{"split": "test", "variant": "paraphrase", "input": "/search گل رو بین دو جلسه چطور نرم نگه دارم؟", "expected": ["clay"]}
+{"split": "test", "variant": "keyboard", "input": "؟كليد پاركينگ كركره", "expected": ["keys"]}
+{"split": "test", "variant": "paraphrase", "input": "؟دور عکس گروهی چه رنگی زدم؟", "expected": ["frame"]}
+{"split": "test", "variant": "colloquial", "input": "؟جک ماشین دسته‌ش کجاست؟", "expected": ["jack"]}
+{"split": "test", "variant": "paraphrase", "input": "؟برای سپردن حیوونمون موقع سفر نوروز کی بیعانه بدم؟", "expected": ["boarding"]}
+{"split": "test", "variant": "absent", "input": "/search شمارهٔ اتاق عمل چشم", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟چقدر مونده تا ترمزهای جلویی خرج بذارن؟", "expected": ["brake"]}
+{"split": "test", "variant": "colloquial", "input": "؟پیک غرفه با کی حساب می‌شد؟", "expected": ["invoice"]}
+{"split": "test", "variant": "paraphrase", "input": "/search کدوم نسخهٔ شهر شیشه‌ای واسه کادو بهتر بود؟", "expected": ["translation"]}
+{"split": "test", "variant": "typo", "input": "؟رنگ ااتق کوچیک", "expected": ["paint"]}
+{"split": "test", "variant": "paraphrase", "input": "/search برای تعویض قلاده باید برم مغازه یا می‌فرستن؟", "expected": ["dog"]}
+{"split": "test", "variant": "identifier", "input": "/search اتاق ٣١٦", "expected": ["physio"]}
+{"split": "test", "variant": "typo", "input": "/search قاب عگس دست‌جمعی", "expected": ["frame"]}
+{"split": "test", "variant": "keyboard", "input": "/search چكمه باراني لاستيك", "expected": ["shoe"]}
+{"split": "test", "variant": "absent", "input": "؟داروی ضدحساسیت به موی گربه", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "/search اون میله‌ای که باهاش موقع پنچری ماشین رو می‌بریم بالا کو؟", "expected": ["jack"]}
+{"split": "test", "variant": "finglish", "input": "/search ghazaye gorbe", "expected": ["food"]}
+{"split": "test", "variant": "absent", "input": "/search گزارش سرقت چمدان در بندر", "expected": []}
+{"split": "test", "variant": "typo", "input": "/search جلسه هیعت مدیره", "expected": ["meeting"]}
+{"split": "test", "variant": "paraphrase", "input": "؟نسخهٔ خودم از پشت ابر الان دست کیه؟", "expected": ["lend"]}
+{"split": "test", "variant": "paraphrase", "input": "/search کتابی که ورقاش کنده شده بود رو پولی عوض می‌کنن؟", "expected": ["bindingpress"]}
+{"split": "test", "variant": "paraphrase", "input": "؟چند ساعت ظرف شیر رو گرم نگه داشتم که ببنده؟", "expected": ["yogurt"]}
+{"split": "test", "variant": "paraphrase", "input": "/search چطور جلوی چکه کردن روغن شیرینی سیب رو گرفتم؟", "expected": ["pie"]}
+{"split": "test", "variant": "paraphrase", "input": "/search کد شکایتم بابت ورود به محدوده چند بود؟", "expected": ["toll"]}
+{"split": "test", "variant": "finglish", "input": "/search mast khanegi", "expected": ["yogurt"]}
+{"split": "test", "variant": "keyboard", "input": "/search اسكنر سياه و سفيد", "expected": ["scanner"]}
+{"split": "test", "variant": "keyboard", "input": "/search لنت جلو چند كيلومتر", "expected": ["brake"]}
+{"split": "test", "variant": "absent", "input": "؟کلاس مکالمهٔ اسپانیایی", "expected": []}
+{"split": "test", "variant": "absent", "input": "/search تقویم آبیاری شمعدانی", "expected": []}
+{"split": "test", "variant": "keyboard", "input": "؟كفي كفش قوس", "expected": ["orthotic"]}
+{"split": "test", "variant": "paraphrase", "input": "/search ماشینم سر چی رد شد؟", "expected": ["inspection"]}
+{"split": "test", "variant": "literal", "input": "؟هزینه پخت لعاب", "expected": ["kiln"]}
+{"split": "test", "variant": "absent", "input": "؟دورهٔ طراحی وب", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟برای سبک شدن فایل فیش‌ها چه تنظیمی زدم؟", "expected": ["scanner"]}
+{"split": "test", "variant": "literal", "input": "/search واکسن گربه دفترچه", "expected": ["vet"]}
+{"split": "test", "variant": "absent", "input": "؟کتابچهٔ راهنمای موزهٔ فرش", "expected": []}
+{"split": "test", "variant": "absent", "input": "/search شارژ ماهانهٔ ساختمان", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟بستهٔ شرکت توی دوی کوتاه رو چه روزی بگیرم؟", "expected": ["race"]}
+{"split": "test", "variant": "literal", "input": "؟قرارداد اجاره دفتر", "expected": ["leaseform"]}
+{"split": "test", "variant": "paraphrase", "input": "/search برای باز کردن در گاراژ نصاب سراغ کی بره؟", "expected": ["keys"]}
+{"split": "test", "variant": "keyboard", "input": "/search كپي شناسنامه برابر اصل", "expected": ["copy"]}
+{"split": "test", "variant": "absent", "input": "؟پیگیری اعتراض به مالیات مغازه", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "/search کوپه‌مون سمت تهران توی کدوم واگنه؟", "expected": ["train"]}
+{"split": "test", "variant": "absent", "input": "؟زمان سرویس آسانسور پارکینگ", "expected": []}
+{"split": "test", "variant": "absent", "input": "؟رونوشت پایان‌نامه", "expected": []}
+{"split": "test", "variant": "identifier", "input": "/search ٢٦٨٤", "expected": ["atlas"]}
+{"split": "test", "variant": "identifier", "input": "؟p308", "expected": ["printer"]}
+{"split": "test", "variant": "paraphrase", "input": "؟اگه صبح زود برسیم مسافرخونه بارمون رو قبول می‌کنن؟", "expected": ["hostel"]}
+{"split": "test", "variant": "paraphrase", "input": "؟چرا طلق نوشته‌هام مات شد؟", "expected": ["stencil"]}
+{"split": "test", "variant": "paraphrase", "input": "؟برای بافت شال چند کلاف نخ بگیرم؟", "expected": ["wool"]}
+{"split": "test", "variant": "absent", "input": "/search نسخهٔ صوتی رمان شهر شیشه‌ای چند ساعته؟", "expected": []}
+{"split": "test", "variant": "finglish", "input": "؟ghofl chamedan", "expected": ["suitcase"]}
+{"split": "test", "variant": "identifier", "input": "/search S84", "expected": ["hinge"]}
+{"split": "test", "variant": "paraphrase", "input": "/search کد رنگ آبی‌سبز برای طرح روی تی‌شرت", "expected": ["fabric"]}
+{"split": "test", "variant": "absent", "input": "/search ایستگاه رادیویی موسیقی سنتی", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟می‌شد بازی جمعه رو با هفت تموم کرد؟", "expected": ["cards"]}
+{"split": "test", "variant": "absent", "input": "؟قیمت فر رومیزی برقی", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟راهنمای تصویری کوچ پرنده‌ها توی کتابخونه چه شماره‌ای داشت؟", "expected": ["atlas"]}
+{"split": "test", "variant": "identifier", "input": "؟7351", "expected": ["toll"]}
+{"split": "test", "variant": "paraphrase", "input": "/search کرایهٔ ارسال وسایل نمایشگاه رو از کدوم ردیف برمی‌گردونن؟", "expected": ["invoice"]}
+{"split": "test", "variant": "literal", "input": "/search سقف راهرو واشر", "expected": ["roof"]}
+{"split": "test", "variant": "typo", "input": "؟قفص غناری", "expected": ["bird"]}
+{"split": "test", "variant": "absent", "input": "/search تعمیر کیبورد با آب‌خوردگی", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "/search با چی شاخ و برگ نقاشی رو زدم؟", "expected": ["brush"]}
+{"split": "test", "variant": "paraphrase", "input": "؟آینهٔ راست رو نو خریدم یا دست‌دوم؟", "expected": ["mirror"]}
+{"split": "test", "variant": "paraphrase", "input": "؟محل جدید نشست مدیرها کجاست؟", "expected": ["meeting"]}
+{"split": "test", "variant": "paraphrase", "input": "/search سر غذای برنجی مهمونا چی رو قاطی نکنم؟", "expected": ["lentil"]}
+{"split": "test", "variant": "finglish", "input": "؟morakhasi saati", "expected": ["leave"]}
+{"split": "test", "variant": "paraphrase", "input": "/search قد لی رو چقدر پول گرفتن کم کنن؟", "expected": ["hem"]}
+{"split": "test", "variant": "paraphrase", "input": "/search خیاط قرار بود کدوم قسمت کتم رو کم کنه؟", "expected": ["tailor"]}
+{"split": "test", "variant": "absent", "input": "/search اسم عطر شکوفهٔ پرتقال", "expected": []}
+{"split": "test", "variant": "colloquial", "input": "؟روی خمیره شب چی کشیدم؟", "expected": ["clay"]}
+{"split": "test", "variant": "literal", "input": "/search املت قارچ حرارت زیاد", "expected": ["omelette"]}
+{"split": "test", "variant": "paraphrase", "input": "/search جای پرنده رو عوض کردم، قفس رو کجا بردم؟", "expected": ["bird"]}
+{"split": "test", "variant": "colloquial", "input": "؟پیراهن چهارخونه دکمه زاپاس داشت؟", "expected": ["buttons"]}
+{"split": "test", "variant": "paraphrase", "input": "؟موقع تعیین نمرهٔ چشم چی با خودم ببرم؟", "expected": ["clinic"]}
+{"split": "test", "variant": "paraphrase", "input": "؟شمارهٔ ابری که برای تمیز موندن آب ماهیا باید بگیرم", "expected": ["fish"]}
+{"split": "test", "variant": "paraphrase", "input": "؟نتیجهٔ آزمایش گوش مامان‌بزرگ رو اینترنتی می‌شه گرفت؟", "expected": ["hearing"]}
+{"split": "test", "variant": "keyboard", "input": "؟ترجمه شهر شيشه اي", "expected": ["translation"]}
+{"split": "test", "variant": "absent", "input": "/search تمرین تنفس قبل از سخنرانی", "expected": []}
+{"split": "test", "variant": "absent", "input": "؟پادکست نجوم", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "/search اگه زودتر برم خونه تا کی وقت دارم اجازهٔ خروجم رو بزنم؟", "expected": ["leave"]}
+{"split": "test", "variant": "paraphrase", "input": "/search پای قولنامهٔ محل کار رو فقط صفحهٔ آخر امضا کنیم کافیه؟", "expected": ["leaseform"]}
+{"split": "test", "variant": "paraphrase", "input": "؟توی راه اگه نت نداشتم چطور ادامهٔ داستان رو بشنوم؟", "expected": ["audiobook"]}
+{"split": "test", "variant": "literal", "input": "؟پرده پذیرایی عرض پنجره", "expected": ["curtain"]}
+{"split": "test", "variant": "paraphrase", "input": "؟برای تحویل گرفتن عکس اشعهٔ ایکس چی لازمه؟", "expected": ["lab"]}
+{"split": "test", "variant": "paraphrase", "input": "/search چطور دیوار اتاق کوچیکه رو روشن‌تر کنیم؟", "expected": ["paint"]}
+{"split": "test", "variant": "literal", "input": "؟حرکت شناور جزیره", "expected": ["ferry"]}
+{"split": "test", "variant": "paraphrase", "input": "/search پول کوره رو دونه‌ای می‌گیرن یا کیلویی؟", "expected": ["kiln"]}
+{"split": "test", "variant": "literal", "input": "؟مه‌شکن معاینه فنی", "expected": ["inspection"]}
+{"split": "test", "variant": "finglish", "input": "/search nakh badbadak", "expected": ["kite"]}
+{"split": "test", "variant": "literal", "input": "/search شطرنج هفت دور", "expected": ["chess"]}
+{"split": "test", "variant": "paraphrase", "input": "/search عکس سند خرج دندونم رو نگه داشتم؟", "expected": ["receipt"]}
+{"split": "test", "variant": "finglish", "input": "؟karvash bahar", "expected": ["wash"]}
+{"split": "test", "variant": "absent", "input": "؟هزینهٔ آزمایش قند خون مادربزرگ", "expected": []}
+{"split": "test", "variant": "absent", "input": "/search رنگ مکمل پردهٔ اتاق خواب", "expected": []}
+{"split": "test", "variant": "colloquial", "input": "/search خورش بادمجونا بالا بودن یا پایین؟", "expected": ["freezer"]}
+{"split": "test", "variant": "paraphrase", "input": "؟برای دفعهٔ بعد که کایت هوا می‌کنیم چی بردارم؟", "expected": ["kite"]}
+{"split": "test", "variant": "paraphrase", "input": "؟کد قطعه‌ای که پیچ تنظیم دمای فر کم داشت", "expected": ["oven"]}
+{"split": "test", "variant": "identifier", "input": "؟t62", "expected": ["fabric"]}
+{"split": "test", "variant": "paraphrase", "input": "/search برای چین پرده چند برابر اندازهٔ پنجره پارچه بخرم؟", "expected": ["curtain"]}
+{"split": "test", "variant": "absent", "input": "/search دستور پخت خوراک عدس و قارچ", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟برای شام کدوم بستهٔ فریزری رو زودتر مصرف کنیم؟", "expected": ["freezer"]}
+{"split": "test", "variant": "paraphrase", "input": "؟از سرامیک سرویس هنوز چند تا یدک داریم؟", "expected": ["tiles"]}
+{"split": "test", "variant": "absent", "input": "/search اقساط وام ازدواج", "expected": []}
+{"split": "test", "variant": "finglish", "input": "؟hard sabz", "expected": ["archives"]}
+{"split": "test", "variant": "typo", "input": "؟عدس پلو مهمونی پیازداق", "expected": ["lentil"]}
+{"split": "test", "variant": "paraphrase", "input": "؟نم راهروی خونه از چی بود؟", "expected": ["roof"]}
+{"split": "test", "variant": "literal", "input": "/search کتاب رزروشده پشت صندوق", "expected": ["hold"]}
+{"split": "test", "variant": "paraphrase", "input": "؟از کجا بفهمم پیشی کی باید دوباره واکسن بزنه؟", "expected": ["vet"]}
+{"split": "test", "variant": "absent", "input": "/search تاریخ برگشت پرواز یزد", "expected": []}
+{"split": "test", "variant": "typo", "input": "/search اینه بقل شاگرد", "expected": ["mirror"]}
+{"split": "test", "variant": "colloquial", "input": "/search دستگاه زیر سینک به برق بمونه؟", "expected": ["water"]}
+{"split": "test", "variant": "paraphrase", "input": "/search گیر کردن اسپیس لپ‌تاپ چطوری حل شد؟", "expected": ["keycaps"]}
+{"split": "test", "variant": "colloquial", "input": "؟موزهٔ آب کی بسته‌ست؟", "expected": ["museum"]}
+{"split": "test", "variant": "identifier", "input": "؟رسید ۵۷۴۲", "expected": ["parcel"]}
+{"split": "test", "variant": "paraphrase", "input": "/search بکاپ نامه‌های قدیمی اینباکسم کجاست؟", "expected": ["archives"]}
+{"split": "test", "variant": "typo", "input": "/search مجوز دوربین مرروگر", "expected": ["webcam"]}
+{"split": "test", "variant": "colloquial", "input": "/search پانسیون واسه عید جا داره؟", "expected": ["boarding"]}
+{"split": "test", "variant": "absent", "input": "؟دستور ترشی لیته", "expected": []}
+{"split": "test", "variant": "keyboard", "input": "؟قلاده چرمي سگ پيك", "expected": ["dog"]}
+{"split": "test", "variant": "paraphrase", "input": "؟تورنمنت شطرنجمون تک‌حذفیه؟", "expected": ["chess"]}
+{"split": "test", "variant": "paraphrase", "input": "/search دکمه یدکی لباسم رو کجا گذاشته بودم؟", "expected": ["buttons"]}
+{"split": "test", "variant": "colloquial", "input": "/search کارت آخرم هفت باشه چی؟", "expected": ["cards"]}
+{"split": "test", "variant": "paraphrase", "input": "/search اون تبدیل موبایل به مانیتور دست کیه الان؟", "expected": ["adapter"]}
+{"split": "test", "variant": "absent", "input": "؟عوض کردن رمز ایمیل اداره", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟چرا بوت خیسه بعد از خشک شدن خراب شد؟", "expected": ["shoe"]}
+{"split": "test", "variant": "absent", "input": "/search شهریهٔ دورهٔ ساخت قاب چوبی", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "؟دفترخونه برای تأیید فتوکپی شناسنامه چی می‌خواست؟", "expected": ["copy"]}
+{"split": "test", "variant": "absent", "input": "؟مدارک ثبت اختراع", "expected": []}
+{"split": "test", "variant": "identifier", "input": "؟قطار 672", "expected": ["train"]}
+{"split": "test", "variant": "absent", "input": "/search فاصلهٔ کاشت نهال گردو", "expected": []}
+{"split": "test", "variant": "absent", "input": "؟رزرو تور پرنده‌نگری کنار دریاچه", "expected": []}
+{"split": "test", "variant": "typo", "input": "؟رسید عصپ کشی", "expected": ["receipt"]}
+{"split": "test", "variant": "paraphrase", "input": "/search با کورسی می‌شه تا ته مسیر لب آب رکاب زد؟", "expected": ["cycle"]}
+{"split": "test", "variant": "colloquial", "input": "؟کابل درازه رو هم پس دادم؟", "expected": ["adapter"]}
+{"split": "test", "variant": "literal", "input": "/search پذیرش بینایی‌سنجی", "expected": ["clinic"]}
+{"split": "test", "variant": "typo", "input": "؟کیصه خاب کمپ", "expected": ["camp"]}
+{"split": "test", "variant": "colloquial", "input": "/search داستانای پشت ابر رو کی پس بگیرم؟", "expected": ["lend"]}
+{"split": "test", "variant": "paraphrase", "input": "/search وسایل خواب شب تو چادر رو از کدوم گروه گرفتم؟", "expected": ["camp"]}
+{"split": "test", "variant": "typo", "input": "؟فرهنگ اصتلاحات اشپذی", "expected": ["bindingpress"]}
+{"split": "test", "variant": "paraphrase", "input": "/search برای گرفتن مهرها از پست کدوم برگه لازمه؟", "expected": ["parcel"]}
+{"split": "test", "variant": "typo", "input": "/search کاموا شالگردن طوصی", "expected": ["wool"]}
+{"split": "test", "variant": "paraphrase", "input": "/search کی برم اون کفی طبی رو از کارگاه بگیرم؟", "expected": ["orthotic"]}
+{"split": "test", "variant": "typo", "input": "/search باجه شارز اتوبوص", "expected": ["buscard"]}
+{"split": "test", "variant": "finglish", "input": "/search ketab soti", "expected": ["audiobook"]}
+{"split": "test", "variant": "finglish", "input": "؟shalvar jin", "expected": ["hem"]}
+{"split": "test", "variant": "keyboard", "input": "؟قالب كمربندي پاي سيب", "expected": ["pie"]}
+{"split": "test", "variant": "absent", "input": "/search تمدید گذرنامه", "expected": []}
+{"split": "test", "variant": "absent", "input": "؟تعرفهٔ نصب پنل خورشیدی", "expected": []}
+{"split": "test", "variant": "paraphrase", "input": "/search برای دیدن مخزن قدیمی هم باید جدا پول بدیم؟", "expected": ["museum"]}
+{"split": "test", "variant": "paraphrase", "input": "؟برای رفتن به شهر کناری می‌شه از کارت رفت‌وآمدم استفاده کنم؟", "expected": ["buscard"]}
+{"split": "test", "variant": "keyboard", "input": "؟دوچرخه سواري پل چوبي", "expected": ["cycle"]}
+{"split": "test", "variant": "paraphrase", "input": "؟تا کی می‌تونم برم اون کتابی که کنار گذاشتن رو بردارم؟", "expected": ["hold"]}
+{"split": "test", "variant": "paraphrase", "input": "؟چرا توی تماس تصویری منو نمی‌دیدن؟", "expected": ["webcam"]}

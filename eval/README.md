@@ -121,6 +121,47 @@ GANJEH_REPLAY_REPORT=eval/results/pilot-replay.local.json \
   uv run --offline --no-sync pytest tests/integration/test_pilot_replay.py
 ```
 
+## Notebook transfer check
+
+The original comparison selected E5 base. Does it recover a note when the
+question uses different words? What does it return when the note is missing?
+This check is separate from v2. One author wrote the synthetic [notes](notebooks/notes.jsonl)
+and [searches](notebooks/searches.jsonl). They are not traffic or independent
+user judgments. Some paraphrases keep a word from the note. No token overlap
+or search result was required for inclusion.
+
+Index each notebook in isolation. Development has 48 notes and test has 72.
+Each note has one paraphrase and one control (literal, identifier, keyboard,
+colloquial, typo or Finglish). There are also 24 and 36 unanswerable searches,
+including plausible near misses. The earlier pilot notebook is a diagnostic
+only: its keyword failures were already known. Never pool the three archives.
+
+- Primary comparison: shipped E5 base hybrid vs BM25 on test paraphrases.
+  Count paired gains and losses in the first five. Bootstrap their net count
+  over paired targets (2,000 draws, seed 0). This describes sensitivity to
+  these notes, not uncertainty across users. Show controls separately.
+- Keep the v2 revisions, product weight and margin. Also score vector alone
+  and run E5 small and BGE-M3 as comparisons, not test-set replacements. Log
+  first hits, top-five hits and exact MRR@5 on single targets. An absent query
+  succeeds only with an empty reply. Multiple targets must all appear.
+- On two CPU inference threads, measure warm in-memory hybrid p95 on the test
+  notebook and peak process RSS across the job. Keep the v2 limits of 250 ms
+  and 2 GiB. These do not cover a database, hosting, network or bot latency.
+
+A relative vector margin always keeps the nearest neighbor, even when unrelated.
+Try one narrow change: if BM25 found nothing and the best cosine is below a
+floor, return nothing. Keep the entire hybrid list otherwise. A lexical hit can
+still be wrong. No embedding call is saved.
+
+For each model try no floor and hundredths from 0 to 1 on **development only**.
+Keep all control hits and at least 90% of the paraphrase hits newly found over
+BM25. Maximize empty replies on absent queries, then keep the most correct hits,
+then take the lowest floor (off wins ties). Consider an opt-in setting only if
+E5 base fits both budgets, improves test paraphrase hits over BM25 and the frozen
+floor meets the same retention constraints on test while rejecting more absent
+queries than the unfiltered hybrid. Do not change defaults or transfer a cosine
+cutoff between models.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note
