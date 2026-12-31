@@ -91,7 +91,7 @@ async def show_suggestions(w: WorkerContext, user: UserContext, nonce: str) -> s
         payload = await w.redis.getdel(f"ganjeh:near:{user.id}:{nonce}")
     except RedisError:
         return "پیشنهادها باز نشدند. کمی بعد دوباره جست‌وجو کن."
-    if payload is None:
+    if not isinstance(payload, bytes):
         return EXPIRED
     pairs = json.loads(user.cipher.decrypt(payload, f"search.near:{nonce}"))
     async with w.sessions() as session:

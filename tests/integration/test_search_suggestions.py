@@ -89,3 +89,6 @@ async def test_missing_button_storage_does_not_disclose_uncertain_results(
     reply = await say(w, msg("؟قبض آب"))
     assert "دوباره جست‌وجو کن" in reply and note not in reply
     assert not w.adapters["telegram"].keyboards
+    monkeypatch.setattr(w.redis, "getdel", AsyncMock(return_value="unexpected text"))
+    invalid = msg(callback_id="invalid", callback_data="near:" + "b" * 16)
+    assert await say(w, invalid) == EXPIRED

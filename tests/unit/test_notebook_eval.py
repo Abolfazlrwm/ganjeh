@@ -203,3 +203,39 @@ def test_identifier_rerun_tracks_every_prompt_in_the_same_order() -> None:
             if split == "test" and row.variant == "identifier":
                 assert row.hybrid[:1] == row.expected
     assert hashes == report["sha256"]
+
+
+def test_published_suggestions_keep_first_replies_separate():
+    root = Path(__file__).parents[2] / "eval"
+    folder = root / "results" / "notebooks"
+    report = json.loads((folder / "pilot-suggestions.json").read_bytes())
+    raw = (folder / "pilot-suggestions.rankings.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == report["rankings_sha256"]
+    records = json.loads(raw)
+    hashes = {}
+    for split in ("dev", "test", "pilot", "contrasts"):
+        docs, queries = load(split, hashes)
+        rows = [Result(**row) for row in records[split]]
+        block = report[split]
+        assert block["documents"] == len(docs)
+        assert block["queries"] == len(rows) == len(queries)
+        assert block["suggestion_buttons"] == sum(row.deferred is True for row in rows)
+        assert block["first_reply"] == metrics(rows, "first_reply")
+        assert block["hybrid"] == metrics(rows, "hybrid")
+        assert block["guarded"] == metrics(rows, "hybrid", report["fallback_floor"])
+        if split == "dev":
+            assert choose_floor(rows) == report["development_floor"]
+        for case, row in zip(queries, rows, strict=True):
+            assert row.expected == case["expected"] and row.variant == case["variant"]
+            assert row.neighbors and row.neighbors[0] == row.best_cosine
+            assert row.neighbors == sorted(row.neighbors, reverse=True)
+            assert isinstance(row.deferred, bool)
+            assert len(row.hybrid) == len(set(row.hybrid)) <= 5
+            assert set(row.hybrid) <= docs.keys()
+            if row.deferred:
+                assert row.hybrid and not row.first_reply
+            else:
+                assert row.first_reply == row.hybrid
+            if row.variant == "identifier":
+                assert row.first_reply[:1] == row.expected
+    assert hashes == report["sha256"]
