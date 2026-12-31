@@ -110,3 +110,31 @@ async def test_wrong_subject_is_not_an_answer_even_in_a_one_note_archive(w, unce
     assert counts == (uncertain.embed_query.call_count, uncertain.embed_documents.call_count)
     direct = await say(w, msg("؟کارت ورود به نمایشگاه", platform))
     assert visible_ids(direct) == [item]
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+async def test_only_the_matching_side_supplies_an_answer(w, uncertain, platform):
+    driver = "آینه بغل سمت راننده در انبار است."
+    passenger = "آینه بغل سمت شاگرد را از اوراقی گرفتم."
+    await say(w, msg(driver, platform))
+    query = "آینهٔ راست رو نو خریدم یا دست‌دوم؟"
+    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
+    assert (await say(w, msg(f"/ask {query}", platform))).startswith(NOT_FOUND)
+    expected = saved_id(await say(w, msg(passenger, platform)))
+    reply = await say(w, msg(f"؟{query}", platform))
+    assert visible_ids(reply) == [expected]
+    assert "اوراقی" in reply and "راننده" not in reply
+    answer = await say(w, msg(f"/ask {query}", platform))
+    assert "اوراقی" in answer and "راننده" not in answer
+    assert await say(w, msg(f"/delete {expected}", platform)) == "حذف شد."
+    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
+
+
+async def test_wording_never_draws_context_from_a_different_account(w, uncertain):
+    await say(w, msg("شبکهٔ شرکت", user=101))
+    await say(w, msg("رمز عبور شبکه دفتر", user=100))
+    await say(w, msg("گذرواژه شبکه شرکت", user=101))
+    found = await say(w, msg("؟پسورد شبکه شرکت", user=101))
+    assert "گذرواژه شبکه شرکت" in found and "دفتر" not in found
+    other = await say(w, msg("؟پسورد شبکه شرکت", user=100))
+    assert "گذرواژه شبکه شرکت" not in other

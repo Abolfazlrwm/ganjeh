@@ -41,7 +41,7 @@ class SearchHit:
     item_id: int
     chunk_id: int  # best-matching chunk (for snippets and citations)
     score: float  # RRF weight
-    match: str  # "keyword", "vector" or "both"
+    match: str  # "keyword", "vector", "both" or a verified "wording" match
 
 
 @dataclass(frozen=True)

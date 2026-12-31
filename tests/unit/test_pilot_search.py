@@ -196,3 +196,39 @@ def test_verified_reference_never_needs_extra_support() -> None:
     )
     assert page.topic_supported is None and page.hits[0].chunk_id == 2
     model.embed_query.assert_called_once_with(query)
+
+
+def test_wording_can_find_a_passage_outside_the_original_five() -> None:
+    provider = Mock()
+    provider.embed_query.return_value = [1.0, 0.0]
+    provider.embed_documents.return_value = [[1.0, 0.0]] * 5 + [[0.0, 1.0]]
+    passages = [search.Passage(i, i, "کارت دانشجویی") for i in range(1, 6)]
+    passages.append(search.Passage(9, 4, "گذرنامه دانشجویی را تحویل گرفتم."))
+    keyword = [ChunkHit(i, i, 1.0) for i in range(1, 6)]
+    raw, before, after = search.search_with_wording(
+        provider, "پاسپورت دانشجویی", keyword, passages, limit=5, weight=5, margin=0.03, floor=0.82
+    )
+    assert raw[-1].chunk_id == 9
+    assert [hit.chunk_id for hit in before.hits] == [1, 2, 3, 4, 5]
+    assert [(h.item_id, h.chunk_id, h.match) for h in after.hits] == [(4, 9, "wording")]
+    assert not after.suggestions
+    provider.embed_documents.assert_called_once_with([p.text for p in passages])
+    provider.embed_query.assert_called_once_with("پاسپورت دانشجویی")
+
+
+def test_verified_code_takes_precedence_over_a_phrase() -> None:
+    provider = Mock()
+    provider.embed_query.return_value = [0.0, 1.0]
+    provider.embed_documents.return_value = [[1.0, 0.0], [0.0, 1.0]]
+    passages = [search.Passage(1, 1, "رسید ۴۸۲۱"), search.Passage(2, 2, "آینه بغل سمت شاگرد")]
+    _, before, after = search.search_with_wording(
+        provider,
+        "آینه سمت راست ۴۸۲۱",
+        [ChunkHit(1, 1, 0.8, exact=True)],
+        passages,
+        limit=5,
+        weight=5,
+        margin=0.03,
+        floor=0.82,
+    )
+    assert after == before and after.hits[0].item_id == 1
