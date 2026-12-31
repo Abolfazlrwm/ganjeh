@@ -388,6 +388,20 @@ checks confirmed the original passage. These results show the effect of
 requiring a competing phrase, not a demonstrated benefit from the extra
 embedding call. A shared phrase can still hide a difference in meaning.
 
+### Persian wording and colloquial forms
+
+The [wording notebook](notebooks/wording.jsonl) pairs each note with a
+paraphrase, a control and an absent subject. It includes reversed spelling
+variants, competing qualifiers, everyday speech and queries outside a short
+lexicon. The mirror example from the earlier test motivated this work. All
+notebooks are synthetic and single-author, not a sample of user traffic.
+
+Freeze the inputs before scoring. Compare the shipped topic check and the
+wording check on the same search. Require at least one new first-reply hit,
+no loss of a previously correct top-five target and no increase in immediate
+false replies in any archive. Check exact references, no-answer queries and
+all targets of multi-note requests separately. Keep failed cases in the report.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

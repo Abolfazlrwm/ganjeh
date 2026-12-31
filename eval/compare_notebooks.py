@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ganjeh_core.providers.embeddings import EmbeddingProvider
 
 HERE = Path(__file__).parent
-PAIRED = ("contrasts", "subjects")
+PAIRED = ("contrasts", "subjects", "wording")
 
 
 @dataclass

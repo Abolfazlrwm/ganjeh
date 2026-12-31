@@ -37,7 +37,8 @@ def test_notebooks_have_separate_targets_and_questions() -> None:
 
 
 def test_topic_notebooks_are_disjoint_from_the_older_archives() -> None:
-    for split, size in (("contrasts", 24), ("subjects", 30)):
+    older = ["dev", "test", "pilot"]
+    for split, size in (("contrasts", 24), ("subjects", 30), ("wording", 28)):
         hashes = {}
         docs, queries = load(split, hashes)
         assert len(docs) == size
@@ -48,14 +49,12 @@ def test_topic_notebooks_are_disjoint_from_the_older_archives() -> None:
         }
         assert set(hashes) == {f"notebooks/{split}.jsonl"}
         prompts = {search_text(row["input"]) for row in queries}
-        older = ["dev", "test", "pilot"]
-        if split == "subjects":
-            older.append("contrasts")
         for other in older:
             previous, cases = load(other, {})
             assert docs.keys().isdisjoint(previous)
             assert set(docs.values()).isdisjoint(previous.values())
             assert prompts.isdisjoint(search_text(case["input"]) for case in cases)
+        older.append(split)
 
 
 def test_pilot_replay_does_not_retune_the_deployed_cutoff(monkeypatch, tmp_path):
