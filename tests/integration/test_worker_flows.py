@@ -166,6 +166,19 @@ async def test_save_and_search_text(worker: WorkerContext) -> None:
     assert "#۱" in also
 
 
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+async def test_lookup_shows_the_code_not_just_the_start_of_the_chunk(
+    worker: WorkerContext, platform: str
+) -> None:
+    body = "جزئیات بسته‌بندی سفارش کتاب " * 10 + "شناسهٔ مرسوله: XY-۰۰۴۲"
+    await say(worker, msg(body, platform=platform))
+    await say(worker, msg("چاپ برچسب XY 0042", platform=platform))
+    found = await say(worker, msg("؟xy-٠٠٤٢", platform=platform))
+    assert "XY-۰۰۴۲" in found and "چاپ برچسب" not in found
+    missing = await say(worker, msg("/search XY-42", platform=platform))
+    assert "صفرهای اول" in missing and "/recent" in missing
+
+
 async def test_users_and_platforms_are_isolated(worker: WorkerContext) -> None:
     await say(worker, msg("راز من فقط برای من", user=1))
     assert "پیدا نکردم" in await say(worker, msg("/search راز", user=2))

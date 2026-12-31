@@ -33,6 +33,7 @@ class ChunkHit:
     chunk_id: int
     item_id: int
     score: float
+    exact: bool = False
 
 
 @dataclass(frozen=True)
@@ -81,21 +82,27 @@ def rrf_fuse(
         return []
     weights: dict[int, float] = defaultdict(float)
     best_chunk: dict[int, tuple[float, int]] = {}
+    exact_chunks: dict[int, int] = {}
     signals: dict[int, set[str]] = defaultdict(set)
     for name, ranking, weight in (("keyword", keyword, 1.0), ("vector", vector, vector_weight)):
         for rank, hit in enumerate(collapse_to_items(ranking), start=1):
             contribution = weight / (k + rank)
             weights[hit.item_id] += contribution
             signals[hit.item_id].add(name)
+            if name == "keyword" and hit.exact:
+                exact_chunks[hit.item_id] = hit.chunk_id
             # Both rankings can find the same document through different passages.
             previous = best_chunk.get(hit.item_id)
             if previous is None or contribution > previous[0]:
                 best_chunk[hit.item_id] = (contribution, hit.chunk_id)
-    order = sorted(weights, key=lambda item: (-weights[item], item))[:limit]
+    # Protect the matching passage before truncation, regardless of the vector weight.
+    order = sorted(weights, key=lambda item: (item not in exact_chunks, -weights[item], item))[
+        :limit
+    ]
     return [
         SearchHit(
             item_id=item,
-            chunk_id=best_chunk[item][1],
+            chunk_id=exact_chunks.get(item, best_chunk[item][1]),
             score=round(weights[item], 6),
             match="both" if len(signals[item]) > 1 else next(iter(signals[item])),
         )

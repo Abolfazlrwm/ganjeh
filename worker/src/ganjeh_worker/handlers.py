@@ -24,6 +24,7 @@ from ganjeh_core.processing.finance import format_toman, parse_bank_sms
 from ganjeh_core.processing.links import find_urls
 from ganjeh_core.processing.telegram_export import ExportFormatError, parse_export
 from ganjeh_core.reminders import describe_recurrence, has_trigger, parse_reminder
+from ganjeh_core.search.identifiers import identifier
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import fold, normalize, snippet, to_ascii_digits
 from ganjeh_worker import pipeline, replies
@@ -251,12 +252,17 @@ async def search_reply(
         hits = await w.search.search(session, user, query, limit=5, tag=tag)
         items = await w.store.get_items(session, user, [h.item_id for h in hits])
         chunks = await w.search.chunk_texts(session, user, [h.chunk_id for h in hits])
+    reference = identifier(query)
     if not hits:
+        if reference is not None and reference.bare:
+            return "چیزی پیدا نکردم. صفرهای اول و جداکننده‌های کد را بررسی کن یا /recent را ببین."
         return "چیزی پیدا نکردم. یک کلمه‌ی دیگر امتحان کن یا /recent را ببین."
     lines = [f"نتایج «{snippet(query, 40)}»:"]
     for index, hit in enumerate(hits, start=1):
         if (item := items.get(hit.item_id)) is not None:
-            lines.append(replies.item_line(index, item, chunks.get(hit.chunk_id)))
+            lines.append(
+                replies.item_line(index, item, chunks.get(hit.chunk_id), reference=reference)
+            )
     return "\n\n".join(lines)
 
 

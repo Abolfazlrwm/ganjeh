@@ -110,6 +110,55 @@ async def test_finglish_vector_query_matches_reference_implementation(
         assert (await search.vector(s, ctx, "ramz wifi kafe"))[0].item_id == ids[5]
 
 
+async def test_exact_codes_survive_partial_matches_and_stay_inside_filters(
+    sessions: async_sessionmaker[AsyncSession], store: Store
+) -> None:
+    from datetime import datetime, timedelta
+
+    from ganjeh_core.jalali import TEHRAN
+
+    when = datetime(2026, 12, 8, 15, tzinfo=TEHRAN)
+    later = when + timedelta(days=1)
+    embedder = HashEmbedding(32)
+    pg = PgSearch(embedder, vector_weight=100, vector_margin=0.03)
+    memory = MemoryIndex(embedder, vector_weight=100, vector_margin=0.03)
+    exact = "رسید خرید لوازم نقاشی با شناسهٔ پستی XY-۰۰۴۲"
+    async with transaction(sessions) as session:
+        owner = await store.get_or_create_user(session, "telegram", 71, 71)
+        other = await store.get_or_create_user(session, "bale", 71, 71)
+        items = []
+        # Same two terms, higher BM25 scores, wrong code. Cross a cursor batch.
+        for body in ["پیگیری xy 0042"] * 53 + [exact]:
+            item = await store.create_item(
+                session, owner, kind="text", source="telegram", body=body, created_at=when
+            )
+            await pg.index_item(session, owner, item, body)
+            memory.add(item, body)
+            items.append(item)
+        await store.set_tags(session, owner, items[-1], ["مرسوله"])
+        await store.set_tags(session, owner, items[0], ["خرید"])
+        foreign = await store.create_item(session, other, kind="text", source="bale", body=exact)
+        await pg.index_item(session, other, foreign, exact)
+
+    async with sessions() as session:
+        code = "xy-٠٠٤٢"
+        (only,) = await pg.search(session, owner, code, day=when.date(), tag="مرسوله")
+        assert only.item_id == items[-1] and only.match == "keyword"
+        assert await pg.search(session, owner, code, day=later.date()) == []
+        assert await pg.search(session, owner, code, tag="خرید") == []
+        assert await pg.search(session, owner, "xy-004") == []
+        assert [hit.item_id for hit in await pg.search(session, other, code)] == [foreign]
+        mixed = "پیگیری XY-0042"
+        (first,) = await pg.keyword(session, owner, mixed, limit=1)
+        assert first.exact and first.item_id == items[-1]
+        for query in (code, mixed):
+            found = await pg.search(session, owner, query, limit=5)
+            assert found[0].item_id == items[-1]
+            assert [h.item_id for h in found] == [h.item_id for h in memory.search(query, limit=5)]
+            snippets = await pg.chunk_texts(session, owner, [found[0].chunk_id])
+            assert snippets[found[0].chunk_id] == exact
+
+
 async def test_hybrid_floor_only_filters_unmatched_queries(
     sessions: async_sessionmaker[AsyncSession], store: Store
 ) -> None:

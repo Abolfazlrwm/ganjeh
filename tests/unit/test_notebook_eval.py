@@ -148,3 +148,24 @@ def test_notebook_tables_match_the_linked_model_and_mode() -> None:
             assert row in text
         cost = f"]({path}.rankings.json) | {report['peak_rss_kib']} | {test['hybrid_ms_p95']} |"
         assert cost in text
+
+
+def test_identifier_rerun_tracks_every_prompt_in_the_same_order() -> None:
+    folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
+    original = json.loads((folder / "multilingual-e5-base.rankings.json").read_bytes())
+    report = json.loads((folder / "identifiers-e5-base.json").read_bytes())
+    raw = (folder / "identifiers-e5-base.rankings.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == report["rankings_sha256"]
+    rerun = json.loads(raw)
+    hashes = {}
+    for split in ("dev", "test", "pilot"):
+        _, cases = load(split, hashes)
+        rows = [Result(**row) for row in rerun[split]]
+        assert metrics(rows, "hybrid") == report[split]["hybrid"]
+        for case, before, row in zip(cases, original[split], rows, strict=True):
+            assert row.variant == case["variant"] and row.expected == case["expected"]
+            if row.variant == "paraphrase":
+                assert row.hybrid == before["hybrid"]
+            if split == "test" and row.variant == "identifier":
+                assert row.hybrid[:1] == row.expected
+    assert hashes == report["sha256"]

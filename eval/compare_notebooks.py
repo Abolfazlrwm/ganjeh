@@ -14,6 +14,7 @@ from statistics import median
 from time import perf_counter_ns
 from typing import TYPE_CHECKING
 
+from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import MemoryIndex
 from ganjeh_core.search.scoring import ChunkHit, rrf_fuse
 from ganjeh_core.text import normalize
@@ -34,7 +35,12 @@ class Result:
     best_cosine: float
 
     def withhold(self, floor: float | None) -> bool:
-        return not self.keyword and floor is not None and self.best_cosine < floor
+        return (
+            bool(self.hybrid)
+            and not self.keyword
+            and floor is not None
+            and self.best_cosine < floor
+        )
 
     def change(self) -> int:
         target = self.expected[0]
@@ -163,9 +169,13 @@ def replay(
         prompt = search_text(case["input"])
         start = perf_counter_ns()
         keyword = index.keyword(prompt)
-        vector = index.vector(prompt)
+        lookup = is_lookup(prompt)
+        vector = [] if lookup else index.vector(prompt)
         hybrid = ranked(keyword, vector)
         times.append((perf_counter_ns() - start) / 1_000_000)
+        if lookup:
+            # Vector-only is a separate control, outside the timed hybrid lookup.
+            vector = index.vector(prompt)
         if not vector or not math.isfinite(vector[0].score):
             raise ValueError("Expected a finite nearest-neighbor score")
         rows.append(

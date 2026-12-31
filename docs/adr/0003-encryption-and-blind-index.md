@@ -39,3 +39,18 @@ search (`tsvector`) needs plaintext words — and has no Persian configuration a
 No `tsvector`, no trigram index, no SQL `LIKE` over content — every search feature
 must work through the tokenizer and blind index. Losing the master key means losing
 all data: the README says so in bold.
+
+## Identifier lookups
+
+A number or Latin code containing a digit can be a lookup on its own. Keep
+leading zeros and separators (`-` and `_`), fold case and digit scripts.
+A bare lookup returns only whole matches, including an empty list on a miss.
+In prose, prefer a single code or a number of at least three digits. Don't
+pick one of several numbers. Keep semantic candidates for contextual queries.
+
+The existing index splits a code such as `XY-0042`. Fetch candidates for an
+indexed component under the same account, tag and day filters as BM25. Check
+the whole reference in the application, never with plaintext SQL. Verification
+precedes the top-50 cutoff and can scan many candidates for a common component.
+Rank verified items first and cite the matching chunk, then use RRF within
+each group. Its score alone no longer determines order. No reindex is needed.
