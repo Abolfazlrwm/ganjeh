@@ -19,12 +19,14 @@ on:
           - multilingual-e5-small
           - multilingual-e5-base
           - bge-m3
+          - pilot-e5-small
 
 permissions:
   contents: read
 
 jobs:
   select:
+    if: inputs.model != 'pilot-e5-small'
     runs-on: ubuntu-latest
     outputs:
       models: ${{ steps.choose.outputs.models }}
@@ -83,6 +85,70 @@ jobs:
       - uses: actions/upload-artifact@v6
         with:
           name: retrieval-${{ matrix.label }}
+          path: report*.json
+          if-no-files-found: error
+          retention-days: 14
+
+  pilot:
+    if: inputs.model == 'pilot-e5-small'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_USER: ganjeh
+          POSTGRES_PASSWORD: ganjeh
+          POSTGRES_DB: ganjeh_test
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U ganjeh" --health-interval 5s --health-timeout 3s --health-retries 20
+      redis:
+        image: redis:7-alpine
+        ports: ["6379:6379"]
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 20
+    env:
+      GANJEH_TEST_DATABASE_URL: postgresql+asyncpg://ganjeh:ganjeh@localhost:5432/ganjeh_test
+      GANJEH_TEST_REDIS_URL: redis://localhost:6379/0
+      UV_FROZEN: "1"
+      GANJEH_PILOT_MODEL: e5-small-qint8
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          python-version: "3.12"
+      - name: Verify isolated notebooks
+        working-directory: eval
+        env:
+          SUITE: ${{ inputs.suite }}
+        run: |
+          test "$SUITE" = notebooks
+          sha256sum -c notebooks/SHA256SUMS
+      - run: uv sync --all-packages --group eval --group dev --extra local-embeddings
+      - run: uv run --no-sync python -m deploy.vercel.prepare_model
+      - name: Time full on-demand searches on CPU
+        run: uv run --no-sync python eval/tune_fusion.py --embedder pilot --suite notebooks --out report.json
+      - name: Match the visible replies from both bot routes
+        env:
+          GANJEH_REPLAY_REPORT: replay.json
+        run: |
+          uv run --no-sync pytest -q tests/integration/test_pilot_replay.py
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          replay = json.loads(Path("replay.json").read_text())
+          expected = json.loads(Path("report.rankings.json").read_text())["pilot"]
+          assert replay["on_demand_vectors"] and replay["deleted"]
+          assert set(replay["matching_routes"]) == {"telegram", "bale"}
+          for row, ranking in zip(replay["searches"], expected, strict=True):
+              assert row["expected"] == ranking["expected"]
+              assert row["shown"] == ranking["hybrid"], row["input"]
+          PY
+      - uses: actions/upload-artifact@v6
+        with:
+          name: retrieval-pilot-e5-small
           path: report*.json
           if-no-files-found: error
           retention-days: 14

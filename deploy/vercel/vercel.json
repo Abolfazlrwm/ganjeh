@@ -6,7 +6,8 @@
   ],
   "functions": {
     "app.py": {
-      "maxDuration": 300
+      "maxDuration": 300,
+      "includeFiles": "ganjeh_worker/e5/**"
     }
   },
   "schedules": {
@@ -15,5 +16,6 @@
       "path": "/internal/tick",
       "requestMethod": "POST"
     }
-  }
+  },
+  "buildCommand": "python prepare_model.py"
 }

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -157,11 +158,34 @@ def main() -> None:
     args = parser.parse_args()
     if args.revision and not args.embedder.startswith("local:"):
         parser.error("Only local models accept --revision")
-    provider = (
-        pinned_provider(args.embedder.removeprefix("local:"), args.revision)
-        if args.revision
-        else build_embedder(args.embedder)
-    )
+    pilot = args.embedder == "pilot"
+    metadata = {}
+    if pilot:
+        from ganjeh_worker import pilot_search  # noqa: PLC0415 - isolate worker RSS
+
+        if args.suite != "notebooks":
+            parser.error("The pilot only supports the isolated notebooks")
+        with (pilot_search.BUNDLE / "onnx/model.onnx").open("rb") as graph:
+            digest = hashlib.file_digest(graph, "sha256").hexdigest()
+        start = time.perf_counter()
+        provider = pilot_search.model()
+        metadata = {
+            "model": pilot_search.MODEL,
+            "model_revision": pilot_search.REVISION,
+            "graph_sha256": digest,
+            "model_load_seconds": time.perf_counter() - start,
+            "fastembed": version("fastembed"),
+            "onnxruntime": version("onnxruntime"),
+            "threads": 1,
+            "batch_size": provider.batch_size,
+            "measurement": "Re-embed all passages per search. No storage or network latency.",
+        }
+    else:
+        provider = (
+            pinned_provider(args.embedder.removeprefix("local:"), args.revision)
+            if args.revision
+            else build_embedder(args.embedder)
+        )
     if provider is None:
         parser.error("Model comparison requires vectors")
     args.out.parent.mkdir(exist_ok=True, parents=True)
@@ -171,6 +195,7 @@ def main() -> None:
             DEFAULT_VECTOR_WEIGHT,
             DEFAULT_VECTOR_MARGIN,
             args.out.with_suffix(".rankings.json"),
+            on_demand=pilot,
         )
     else:
         results = v2_report(provider)
@@ -183,6 +208,7 @@ def main() -> None:
         "python": platform.python_version(),
         "fastembed": version("fastembed") if args.embedder.startswith("local:") else None,
         "threads": 2 if args.revision else None,
+        **metadata,
         **results,
     }
     if platform.system() == "Linux":

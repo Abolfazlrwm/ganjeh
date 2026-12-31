@@ -151,14 +151,37 @@ def load(split: str, hashes: dict[str, str]) -> tuple[dict[str, str], list[dict]
 
 
 def replay(
-    index: MemoryIndex, docs: dict[str, str], searches: list[dict]
+    index: MemoryIndex,
+    docs: dict[str, str],
+    searches: list[dict],
+    *,
+    on_demand: EmbeddingProvider | None = None,
 ) -> tuple[list[Result], dict]:
     labels = list(docs)
     start = perf_counter_ns()
     for item_id, text in enumerate(docs.values()):
         index.add(item_id, text)
     index_ms = (perf_counter_ns() - start) / 1_000_000
-    index.search(search_text(searches[0]["input"]), limit=5)
+    if on_demand is not None:
+        from ganjeh_worker import pilot_search  # noqa: PLC0415 - optional pilot worker
+
+        passages = [pilot_search.Passage(c.chunk_id, c.item_id, c.text) for c in index.chunks]
+        if (
+            len(passages) > pilot_search.MAX_CHUNKS
+            or sum(len(p.text) for p in passages) > pilot_search.MAX_CHARS
+        ):
+            raise ValueError("Notebook exceeds the pilot archive budget")
+
+    def vectors(prompt: str) -> list[ChunkHit]:
+        if on_demand is None:
+            return index.vector(prompt)
+        if len(prompt) > pilot_search.MAX_QUERY:
+            raise ValueError("Query exceeds the pilot budget")
+        return pilot_search.rank(on_demand, prompt, passages, 50, index.vector_margin)
+
+    warmup = search_text(searches[0]["input"])
+    index.keyword(warmup)
+    vectors(warmup)
 
     def ranked(keyword: list[ChunkHit], vector: list[ChunkHit]) -> list[str]:
         result = rrf_fuse(keyword, vector, limit=5, vector_weight=index.vector_weight)
@@ -170,12 +193,12 @@ def replay(
         start = perf_counter_ns()
         keyword = index.keyword(prompt)
         lookup = is_lookup(prompt)
-        vector = [] if lookup else index.vector(prompt)
+        vector = [] if lookup else vectors(prompt)
         hybrid = ranked(keyword, vector)
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
             # Vector-only is a separate control, outside the timed hybrid lookup.
-            vector = index.vector(prompt)
+            vector = vectors(prompt)
         if not vector or not math.isfinite(vector[0].score):
             raise ValueError("Expected a finite nearest-neighbor score")
         rows.append(
@@ -196,15 +219,22 @@ def replay(
 
 
 def notebook_report(
-    provider: EmbeddingProvider, weight: float, margin: float | None, rankings_path: Path
+    provider: EmbeddingProvider,
+    weight: float,
+    margin: float | None,
+    rankings_path: Path,
+    *,
+    on_demand: bool = False,
 ) -> dict:
     hashes: dict[str, str] = {}
     rankings, summary = {}, {}
     floor = None
     for split in ("dev", "test", "pilot"):
         docs, searches = load(split, hashes)
-        index = MemoryIndex(provider, vector_weight=weight, vector_margin=margin)
-        rows, timings = replay(index, docs, searches)
+        index = MemoryIndex(
+            None if on_demand else provider, vector_weight=weight, vector_margin=margin
+        )
+        rows, timings = replay(index, docs, searches, on_demand=provider if on_demand else None)
         if split == "dev":
             floor = choose_floor(rows)
         rankings[split] = [asdict(row) for row in rows]
