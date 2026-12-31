@@ -67,7 +67,15 @@ jobs:
           enable-cache: true
       - run: uv sync --all-packages --group dev
       - name: pytest
+        env:
+          GANJEH_REPLAY_REPORT: ${{ runner.temp }}/pilot-replay.json
         run: uv run pytest --cov --cov-report=term --cov-report=xml
+      - uses: actions/upload-artifact@v6
+        with:
+          name: pilot-replay
+          path: ${{ runner.temp }}/pilot-replay.json
+          if-no-files-found: error
+          retention-days: 14
       - name: Coverage summary
         if: always()
         run: |
