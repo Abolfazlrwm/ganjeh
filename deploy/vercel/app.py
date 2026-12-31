@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hmac
+import json
 import logging
 import os
 import re
@@ -10,13 +11,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import httpx
+from alembic.script import ScriptDirectory
 from fastapi import FastAPI, HTTPException, Request, Response
 from sqlalchemy.engine import make_url
 from starlette.background import BackgroundTask
 
 from ganjeh_bot.adapters import BotApiError
 from ganjeh_core.config import Settings
-from ganjeh_core.db.migrate import upgrade
+from ganjeh_core.db.migrate import MIGRATIONS, upgrade
 from ganjeh_core.logs import setup_logging
 from ganjeh_worker.context import WorkerContext
 from ganjeh_worker.pilot import accept, drain
@@ -31,6 +33,35 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
 app = FastAPI(openapi_url=None, docs_url=None, redoc_url=None, lifespan=lifespan)
 logger = logging.getLogger(__name__)
 ACTIVE = "ganjeh:pilot:deployment"
+RECENT_TICK = "ganjeh:pilot:clock"
+SCHEMA = ScriptDirectory(str(MIGRATIONS)).get_current_head()
+REGISTRATION = (
+    "VERCEL_PROJECT_ID",
+    "VERCEL_PROJECT_PRODUCTION_URL",
+    "DATABASE_URL_UNPOOLED",
+    "REDIS_URL",
+    "GANJEH_MASTER_KEY",
+    "GANJEH_PILOT_USERNAME",
+    "GANJEH_PILOT_INVITE",
+    "GANJEH_TELEGRAM_TOKEN",
+    "GANJEH_TELEGRAM_API_BASE",
+    "GANJEH_TELEGRAM_WEBHOOK_SECRET",
+    "GANJEH_BALE_TOKEN",
+    "GANJEH_BALE_API_BASE",
+    "QSTASH_URL",
+    "QSTASH_TOKEN",
+    "CRON_SECRET",
+)
+
+
+def registration_tag() -> bytes:
+    # Bind the approval to what the operator verified, not to a disposable build ID.
+    key = os.environ["GANJEH_PILOT_CONTROL"]
+    if len(key) < 32:
+        raise HTTPException(503)
+    config = {name: os.getenv(name) for name in REGISTRATION}
+    data = json.dumps([SCHEMA, config], sort_keys=True).encode()
+    return hmac.digest(key.encode(), data, "sha256")
 
 
 def settings() -> Settings:
@@ -59,6 +90,13 @@ def settings() -> Settings:
     )
 
 
+def production_url(request: Request) -> str:
+    host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "")
+    if not re.fullmatch(r"[a-z0-9-]+\.vercel\.app", host) or request.url.hostname != host:
+        raise HTTPException(409, "Use the production domain")
+    return f"https://{host}"
+
+
 def authorize(request: Request, variable: str) -> None:
     expected = os.getenv(variable, "")
     auth = request.headers.get("authorization", "")
@@ -75,7 +113,7 @@ async def worker(*, active: bool = True) -> AsyncIterator[WorkerContext]:
         if len(os.environ["GANJEH_PILOT_INVITE"]) < 16:
             raise HTTPException(503)
         w = WorkerContext.from_settings(settings())
-        if active and await w.redis.get(ACTIVE) != os.environ["VERCEL_DEPLOYMENT_ID"].encode():
+        if active and not hmac.compare_digest(await w.redis.get(ACTIVE) or b"", registration_tag()):
             raise HTTPException(503, "Inactive deployment")
         yield w
     except HTTPException:
@@ -127,13 +165,23 @@ async def health() -> dict[str, str]:
     return {"service": "ganjeh"}
 
 
+@app.get("/internal/status")
+async def status(request: Request, response: Response) -> dict[str, bool]:
+    authorize(request, "GANJEH_PILOT_CONTROL")
+    production_url(request)
+    response.headers["Cache-Control"] = "no-store"
+    async with worker() as w:
+        return {
+            "telegram": "telegram" in w.adapters,
+            "bale": "bale" in w.adapters,
+            "recent_tick": await w.redis.get(RECENT_TICK) == registration_tag(),
+        }
+
+
 @app.post("/internal/activate")
 async def activate(request: Request) -> dict[str, bool]:
     authorize(request, "GANJEH_PILOT_CONTROL")
-    host = os.environ.get("VERCEL_PROJECT_PRODUCTION_URL", "")
-    if not re.fullmatch(r"[a-z0-9-]+\.vercel\.app", host) or request.url.hostname != host:
-        raise HTTPException(409, "Use the production domain")
-    url = f"https://{host}"
+    url = production_url(request)
     async with worker(active=False) as w:
         await verify_bots(w, url)
         await asyncio.to_thread(upgrade, w.settings.database_url)
@@ -149,7 +197,7 @@ async def activate(request: Request) -> dict[str, bool]:
             info = await telegram.call("getWebhookInfo")
             if info["url"] != url + telegram.webhook_path():
                 raise HTTPException(502, "Webhook registration failed")
-        await w.redis.set(ACTIVE, os.environ["VERCEL_DEPLOYMENT_ID"])
+        await w.redis.set(ACTIVE, registration_tag())
         return {"telegram": telegram is not None, "bale": "bale" in w.adapters}
 
 
@@ -167,6 +215,7 @@ async def telegram(request: Request) -> Response:
     supplied = request.headers.get("x-telegram-bot-api-secret-token", "")
     if len(secret) < 32 or not hmac.compare_digest(secret.encode(), supplied.encode()):
         raise HTTPException(401)
+    production_url(request)
     try:
         update = await request.json()
     except ValueError:
@@ -184,7 +233,10 @@ async def telegram(request: Request) -> Response:
 @app.post("/internal/tick")
 async def tick(request: Request) -> Response:
     authorize(request, "CRON_SECRET")
+    production_url(request)
     if os.getenv("GANJEH_BALE_TOKEN") or os.getenv("GANJEH_TELEGRAM_TOKEN"):
         async with worker() as w:
-            await drain(w, os.environ["GANJEH_PILOT_INVITE"], scheduled=True)
+            if not await drain(w, os.environ["GANJEH_PILOT_INVITE"], scheduled=True):
+                return Response(status_code=202)
+            await w.redis.set(RECENT_TICK, registration_tag(), ex=360)
     return Response(status_code=204)

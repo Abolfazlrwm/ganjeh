@@ -148,3 +148,9 @@ async def test_idle_tick_does_not_wake_postgres(w: WorkerContext, monkeypatch) -
     await pilot.accept(w, w.adapters["telegram"], update(1, START), INVITE)
     await pilot.drain(w, INVITE)
     assert deliver.await_count == 2
+
+
+async def test_busy_worker_does_not_report_a_completed_poll(w: WorkerContext) -> None:
+    async with w.redis.lock("ganjeh:pilot:drain", timeout=15):
+        assert not await pilot.drain(w, INVITE, scheduled=True)
+    assert await pilot.drain(w, INVITE)

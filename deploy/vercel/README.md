@@ -59,12 +59,21 @@ cd "$stage"
 vercel deploy --project "$PILOT_PROJECT" --prod
 ```
 
-After each production deployment, POST to `/internal/activate` on the stable
-project `.vercel.app` domain using `Authorization: Bearer <control secret>`
+On first deployment and after a configuration or schema change, POST to
+`/internal/activate` on the stable project `.vercel.app` domain using
+`Authorization: Bearer <control secret>`
 over HTTPS. Never put secrets in a URL or log the request. Activation checks
 bot names and existing webhooks before running migrations, setting the clock
 and registering Telegram. It rejects unrelated webhooks. With no bot tokens
-it prepares storage only. `GET /healthz` is liveness, not proof of delivery.
+it prepares storage only. Code-only deployments retain approval. Redis stores
+an HMAC of the approved configuration and migration head, not the credentials.
+The deployment-specific hostname and preview environments cannot process updates.
+
+`GET /healthz` is liveness, not proof of delivery. For an operator check, GET
+`/internal/status` with the control header on the same stable domain. A 503 can
+indicate that activation is needed. `recent_tick` means this configuration
+finished a scheduled or manual poll in the past six minutes. A busy worker yields
+202 and does not reset that timer. Neither status proves a user received a reply.
 
 Check a synthetic save and search separately on each platform. Confirm a note
 is still searchable after a redeploy and absent from the other account. Then

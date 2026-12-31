@@ -141,10 +141,10 @@ async def run_pending(w: WorkerContext) -> None:
     await w.redis.set(IDLE, 1, ex=max(1, idle))
 
 
-async def drain(w: WorkerContext, invite: str, *, scheduled: bool = False) -> None:
+async def drain(w: WorkerContext, invite: str, *, scheduled: bool = False) -> bool:
     lock = w.redis.lock("ganjeh:pilot:drain", timeout=260, blocking_timeout=3)
     if not await lock.acquire():
-        return
+        return False
     try:
         async with asyncio.timeout(225):
             failure = None
@@ -157,5 +157,6 @@ async def drain(w: WorkerContext, invite: str, *, scheduled: bool = False) -> No
             await run_pending(w)
             if failure is not None:
                 raise failure
+            return True
     finally:
         await lock.release()
