@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
-from unittest.mock import AsyncMock
+from unittest.mock import AsyncMock, Mock
 
 import httpx
 import pytest
@@ -24,6 +24,7 @@ def test_unauthorized_requests_do_not_open_storage(monkeypatch) -> None:
     for path in ("/webhook/telegram", "/internal/activate", "/internal/tick"):
         assert client.post(path).status_code == 401
     assert client.post("/webhook/bale/private").status_code == 404
+    assert client.get("/internal/status").status_code == 401
     assert client.get("/healthz").json() == {"service": "ganjeh"}
 
 
@@ -32,7 +33,8 @@ def test_only_new_updates_start_a_drain(monkeypatch) -> None:
     async def active():
         yield SimpleNamespace(adapters={"telegram": object()})
 
-    client = TestClient(host.app)
+    client = TestClient(host.app, base_url=ORIGIN)
+    monkeypatch.setenv("VERCEL_PROJECT_PRODUCTION_URL", "example-pilot.vercel.app")
     monkeypatch.setenv("GANJEH_TELEGRAM_WEBHOOK_SECRET", "a" * 32)
     monkeypatch.setenv("GANJEH_PILOT_INVITE", "test-invite")
     monkeypatch.setattr(host, "worker", active)
@@ -109,3 +111,75 @@ async def test_clock_has_no_bot_credentials_or_payload(monkeypatch, respx_mock) 
     assert request.headers["Upstash-Redact-Fields"] == "header[Authorization]"
     assert request.content == b""
     assert "b" * 32 not in str(request.url)
+
+
+CONTROL = {"Authorization": "Bearer " + "c" * 32}
+CLOCK = {"Authorization": "Bearer " + "s" * 32}
+
+
+@pytest.fixture
+def registered(monkeypatch):
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    monkeypatch.setenv("VERCEL_DEPLOYMENT_ID", "original")
+    monkeypatch.setenv("VERCEL_PROJECT_PRODUCTION_URL", "example-pilot.vercel.app")
+    monkeypatch.setenv("GANJEH_PILOT_CONTROL", "c" * 32)
+    monkeypatch.setenv("GANJEH_PILOT_INVITE", "i" * 20)
+    monkeypatch.setenv("GANJEH_TELEGRAM_TOKEN", "test")
+    monkeypatch.setenv("CRON_SECRET", "s" * 32)
+    cache = {host.ACTIVE: host.registration_tag()}
+    redis = SimpleNamespace(get=AsyncMock(side_effect=cache.get), set=AsyncMock())
+    worker = SimpleNamespace(redis=redis, adapters={"telegram": object()}, aclose=AsyncMock())
+    monkeypatch.setattr(host, "settings", Mock())
+    monkeypatch.setattr(host.WorkerContext, "from_settings", Mock(return_value=worker))
+    return cache, redis
+
+
+def test_redeploy_keeps_a_verified_registration_but_not_an_old_hostname(registered, monkeypatch):
+    cache, _ = registered
+    monkeypatch.setenv("VERCEL_DEPLOYMENT_ID", "replacement")
+    cache[host.RECENT_TICK] = cache[host.ACTIVE]
+    client = TestClient(host.app, base_url=ORIGIN)
+    status = client.get("/internal/status", headers=CONTROL)
+    assert status.headers["cache-control"] == "no-store"
+    assert status.json() == {"telegram": True, "bale": False, "recent_tick": True}
+    old = TestClient(host.app, base_url="https://old-build.vercel.app")
+    assert old.get("/internal/status", headers=CONTROL).status_code == 409
+    assert old.post("/internal/tick", headers=CLOCK).status_code == 409
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    assert client.get("/internal/status", headers=CONTROL).status_code == 503
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [
+        "GANJEH_TELEGRAM_TOKEN",
+        "GANJEH_BALE_TOKEN",
+        "GANJEH_MASTER_KEY",
+        "DATABASE_URL_UNPOOLED",
+        "CRON_SECRET",
+    ],
+)
+def test_changed_configuration_needs_fresh_approval(setting, registered, monkeypatch):
+    monkeypatch.setenv(setting, "changed")
+    client = TestClient(host.app, base_url=ORIGIN)
+    assert client.get("/internal/status", headers=CONTROL).status_code == 503
+
+
+def test_unapproved_database_revision_stays_inactive(registered, monkeypatch):
+    client = TestClient(host.app, base_url=ORIGIN)
+    monkeypatch.setattr(host, "SCHEMA", "next")
+    assert client.post("/internal/tick", headers=CLOCK).status_code == 503
+    registered[0].clear()
+    assert client.get("/internal/status", headers=CONTROL).status_code == 503
+
+
+def test_no_heartbeat_until_a_poll_finishes(registered, monkeypatch):
+    _, redis = registered
+    client = TestClient(host.app, base_url=ORIGIN)
+    monkeypatch.setattr(host, "drain", AsyncMock(side_effect=[False, TimeoutError(), True]))
+    assert client.get("/internal/status", headers=CONTROL).json()["recent_tick"] is False
+    assert client.post("/internal/tick", headers=CLOCK).status_code == 202
+    assert client.post("/internal/tick", headers=CLOCK).status_code == 503
+    redis.set.assert_not_awaited()
+    assert client.post("/internal/tick", headers=CLOCK).status_code == 204
+    redis.set.assert_awaited_once_with(host.RECENT_TICK, host.registration_tag(), ex=360)
