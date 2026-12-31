@@ -23,7 +23,7 @@ from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import rank_vectors
 from ganjeh_core.search.pg import PgSearch
 from ganjeh_core.search.scoring import ChunkHit, SearchPage, rrf_fuse, within_margin
-from ganjeh_core.search.topics import missing_topic
+from ganjeh_core.search.topics import competing_topic
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import term_frequencies
 
@@ -184,7 +184,9 @@ def ranked_page(
         return raw, page
     by_chunk = {p.chunk_id: p.text for p in passages}
     first, *rest = page.hits
-    topic = missing_topic(query, by_chunk[first.chunk_id], [by_chunk[hit.chunk_id] for hit in rest])
+    topic = competing_topic(
+        query, by_chunk[first.chunk_id], [by_chunk[hit.chunk_id] for hit in rest]
+    )
     if not topic:
         return raw, page
     if _supports_topic(provider, topic, vectors, first.chunk_id, floor):

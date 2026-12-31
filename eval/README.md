@@ -335,19 +335,58 @@ The two retrieval methods can agree because they both match the same words.
 For example, an entrance card for a trade show is not a dorm access card.
 The contrast notebook exposed that failure, so treat it as a regression set.
 
-Freeze [another notebook](notebooks/subjects.jsonl) before scoring. It includes
-pairs of notes about similar things, spelling variants, codes and unrelated
-searches. Each note has a paraphrase, a control and a question with no answer
-in this archive. All are synthetic and come from one author. Keep every row;
-do not use these cases to choose a rule or a threshold.
+The [subjects notebook](notebooks/subjects.jsonl) was [frozen before the first run](https://github.com/Abolfazlrwm/ganjeh/commit/6c515296d92b9b86a4f9c51910c03e0b5bd91fbb).
+It includes similar notes, spelling variants, codes and unrelated searches.
+Each note has a paraphrase, a control and a question with no answer in this
+archive. All cases are synthetic and come from one author.
 
-Compare each first reply with the existing separation rule on the **same**
-rankings. Use development only to design the check. Require fewer immediate
-results on absent queries while retaining at least 90% of previously correct
-paraphrases and 97% of previously correct controls in the first five results.
-Keep exact lookups first and preserve the entire expanded list on every split.
-Report the new notebook separately, including any correct results that now
-need an extra tap. These are simulated actions, not observed user behavior.
+Use the same rankings to compare first replies. The development target was
+fewer immediate results for absent queries, retaining at least 90% of correct
+paraphrases and 97% of correct controls in the first five results. Keep exact
+lookups first and preserve the expanded list on every split.
+
+The [first trial](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52973007628)
+checked missing qualifiers too often. It met the development target but hid
+21 previously correct hits on the earlier test, including misspellings. That
+version was not deployed. The [summary](results/notebooks/pilot-qualifiers.json)
+and [raw rankings](results/notebooks/pilot-qualifiers.rankings.json) preserve
+that trial.
+
+The revised check needs a competing word in the same position: either after
+the same opening word or after two shared words, including prepositions.
+For `کارت ورود به خوابگاه`, the shared words `ورود به` can precede a different
+place. Do not combine evidence from separate notes. If no displayed passage
+covers the request, try the unaccounted qualifier on its own. It must select
+the same passage without a tie and pass the existing vector-only rule.
+There must be at least two distinct notes to compete. Otherwise keep the
+list behind the button. Exact references bypass this check.
+
+The table reads **previous → first trial → revised**. The first metric counts
+unrelated immediate replies. The next two count correct first-reply top-five
+hits. The last column counts single-target hits if every button is opened,
+not observed clicks. These synthetic, single-author results are regression
+checks: the earlier test informed the correction and the subjects totals
+had already been seen. None of the archives measures real-world prevalence.
+
+| Archive | Unrelated | Paraphrases | Controls | Expanded |
+|---|---:|---:|---:|---:|
+| Development | 14 → 7 → 11 of 24 | 37 → 34 → 36 of 48 | 47 → 47 → 47 of 48 | 84/96 |
+| Earlier test | 21 → 16 → 19 of 36 | 51 → 38 → 50 of 72 | 69 → 61 → 69 of 72 | 125/144 |
+| Earlier pilot | 5 → 3 → 4 of 6 | 4 → 3 → 4 of 6 | 29 → 28 → 29 of 30 | 34/36 |
+| Contrasts | 23 → 13 → 17 of 24 | 17 → 17 → 17 of 24 | 24 → 24 → 24 of 24 | 44/48 |
+| Subjects | 29 → 7 → 14 of 30 | 18 → 16 → 18 of 30 | 30 → 30 → 30 of 30 | 51/60 |
+
+Reproduce the revised column from the trial with `python -m eval.replay_topics`
+from the workspace root with the core package available. The narrower rule
+only skips checks: it needs no new scores and cannot add a candidate. Every
+note here fits a single chunk. For fresh inference, rerun the pilot workflow
+above. Compare `before_topic`, `first_reply` and `hybrid` for each archive.
+
+On the earlier test, the revised rule kept 119 of 120 previously correct
+first replies. Across the five notebooks, none of the 29 remaining qualifier
+checks confirmed the original passage. These results show the effect of
+requiring a competing phrase, not a demonstrated benefit from the extra
+embedding call. A shared phrase can still hide a difference in meaning.
 
 ## Next independent set
 

@@ -3,9 +3,9 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 
-from ganjeh_core.text import fold, token_groups, tokenize
+from ganjeh_core.text import STOPWORDS, ZWNJ, fold, token_groups, tokenize
 
 # Stop before the question about the object, e.g. "رو کجا گذاشتم؟".
 _BOUNDARY = re.compile(
@@ -15,9 +15,9 @@ _BOUNDARY = re.compile(
 _FILLERS = frozenset("برا توی روی واسه ایا بودیم داریم داره داری میکنه میشه هستش".split())
 
 
-def _close_spelling(word: str, term: str) -> bool:
+def _close_spelling(word: str, term: str, *, minimum: int = 4) -> bool:
     """Allow one edit or adjacent swap, but not on codes or short words."""
-    if min(len(word), len(term)) < 4 or abs(len(word) - len(term)) > 1:
+    if min(len(word), len(term)) < minimum or abs(len(word) - len(term)) > 1:
         return False
     if term.isascii() or not term.isalpha():
         return False
@@ -58,3 +58,31 @@ def missing_topic(query: str, leading: str, alternatives: Sequence[str]) -> str 
         if all(not other.isdisjoint(group) for group in groups):
             return None
     return " ".join(missing)
+
+
+def _slots(text: str) -> Iterator[tuple[tuple[str, str], str]]:
+    # Retain connectors such as «به» in «ورود به». The empty word marks the start.
+    words = ["", *re.findall(r"[^\W_]+", fold(text).replace(ZWNJ, ""))]
+    for i in range(2, len(words)):
+        left, head, value = words[i - 2 : i + 1]
+        if not any(w and w not in STOPWORDS and w not in _FILLERS for w in (left, head)):
+            continue
+        if value in STOPWORDS or value in _FILLERS or _BOUNDARY.fullmatch(value):
+            continue
+        if value.isalpha() and len(value) >= 3:
+            yield (left, head), value
+
+
+def competing_topic(query: str, leading: str, alternatives: Sequence[str]) -> str | None:
+    """Require a different qualifier in the same slot, not just a missing word."""
+    topic = missing_topic(query, leading, alternatives)
+    if not topic:
+        return None
+    word = topic.partition(" ")[0]
+    phrase = _BOUNDARY.split(fold(query), maxsplit=1)[0]
+    places = {slot for slot, value in _slots(phrase) if value == word}
+    for slot, other in _slots(leading):
+        # At an aligned position even a three-letter word may contain a typo.
+        if slot in places and not _close_spelling(word, other, minimum=3):
+            return topic
+    return None

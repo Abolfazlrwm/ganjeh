@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from ganjeh_core.search.topics import missing_topic
+from ganjeh_core.search.topics import competing_topic, missing_topic
 
 
 def test_isolate_a_qualifier_even_when_two_words_and_both_rankers_agree() -> None:
@@ -49,3 +49,24 @@ def test_shortcuts_and_unsupported_shapes_do_not_trigger_an_extra_query() -> Non
         "ظرف شیشه‌ای بلند آشپزخانهٔ مادر",
     ):
         assert missing_topic(query, note, []) is None, query
+
+
+def test_missing_words_alone_do_not_establish_a_different_subject() -> None:
+    assert competing_topic("قاب عگس دست‌جمعی", "قاب عکس دسته‌جمعی", []) is None
+    assert competing_topic("جک ماشین دسته‌ش کجاست؟", "دستهٔ جک ماشین زیر صندلی است", []) is None
+    assert competing_topic("برنامهٔ سفر زمستان", "برای سفر کفش مناسب ببرم", []) is None
+    assert (
+        competing_topic("کارت ورود به خوابگاه", "کارت ورود به نمایشگاه", ["کارت ورود به خوابگاه"])
+        is None
+    )
+    assert competing_topic("رسید سفارش قهوه", "رسید سفارش را بگیرم", []) is None
+    assert competing_topic("پرونده حقوقی", "پرونده ۴۷۵۱", []) is None
+
+
+def test_shared_position_must_precede_the_differing_word() -> None:
+    query = "کارت ورود به خوابگاه رو کجا گذاشتم؟"
+    note = "برای فردا، کارت ورود به نمایشگاه در جیب کت است."
+    assert competing_topic(query, note, ["شهریه خوابگاه"]) == "خوابگاه"
+    assert competing_topic("هزینهٔ انبارداری", "هزینهٔ بسته‌بندی", []) == "انبارداری"
+    assert competing_topic("مدرک ثبت شرکت", "مدرک ثبت پتنت", []) == "شرکت"
+    assert competing_topic("کارت ورود به خوابگاه", "کارت ورودی نمایشگاه", []) is None
