@@ -1,0 +1,19 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "fastapi",
+  "regions": [
+    "fra1"
+  ],
+  "functions": {
+    "app.py": {
+      "maxDuration": 300
+    }
+  },
+  "schedules": {
+    "inbox": {
+      "schedule": "*/15 * * * *",
+      "path": "/internal/tick",
+      "requestMethod": "POST"
+    }
+  }
+}

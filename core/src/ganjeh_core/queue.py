@@ -65,6 +65,9 @@ class JobQueue:
             if "BUSYGROUP" not in str(exc):
                 raise
 
+    async def was_queued(self, dedup_key: str) -> bool:
+        return bool(await self.redis.exists(f"ganjeh:seen:{dedup_key}"))
+
     async def enqueue(
         self,
         job_type: str,
@@ -93,7 +96,9 @@ class JobQueue:
         job_id = entry_id.decode() if isinstance(entry_id, bytes) else str(entry_id)
         return Job(job_id, data["type"], data["payload"], int(data.get("attempt", 1)))
 
-    async def receive(self, consumer: str, count: int = 1, block_ms: int = 5000) -> list[Job]:
+    async def receive(
+        self, consumer: str, count: int = 1, block_ms: int | None = 5000
+    ) -> list[Job]:
         response: Any = await self.redis.xreadgroup(
             GROUP, consumer, {self.stream: ">"}, count=count, block=block_ms
         )
