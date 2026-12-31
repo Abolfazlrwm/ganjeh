@@ -94,12 +94,16 @@ jobs:
       - name: Render the public keyword examples
         run: uv run --no-sync python eval/build_demo.py /tmp/ganjeh-demo.html
       - name: Frozen benchmark checksums
-        run: cd eval/data && sha256sum -c SHA256SUMS
+        working-directory: eval
+        run: |
+          (cd data && sha256sum -c SHA256SUMS)
+          sha256sum -c notebooks/SHA256SUMS
       - name: Offline evaluation (keyword + hash vectors)
         run: uv run python eval/run_eval.py --embedder none --embedder hash --out eval/results/ci.json
       - name: Check fusion report without downloading a model
         run: |
           uv run --no-sync python eval/tune_fusion.py --embedder hash --out /tmp/fusion.json
+          uv run --no-sync python eval/tune_fusion.py --embedder hash --suite notebooks --out /tmp/notebooks.json
           uv run --no-sync python - <<'PY'
           import json
           from pathlib import Path

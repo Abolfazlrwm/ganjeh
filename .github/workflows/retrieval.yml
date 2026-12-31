@@ -3,6 +3,12 @@ name: Compare retrieval models
 on:
   workflow_dispatch:
     inputs:
+      suite:
+        description: Retrieval benchmark
+        type: choice
+        required: true
+        default: v2
+        options: [v2, notebooks]
       model:
         description: Model to evaluate
         required: true
@@ -55,6 +61,7 @@ jobs:
       UV_FROZEN: "1"
       HF_HUB_DISABLE_TELEMETRY: "1"
       OMP_NUM_THREADS: "2"
+      SUITE: ${{ inputs.suite }}
       MODEL: ${{ matrix.model }}
       REVISION: ${{ matrix.revision }}
     steps:
@@ -63,17 +70,19 @@ jobs:
         with:
           python-version: "3.12"
       - name: Verify frozen inputs
-        working-directory: eval/data
-        run: sha256sum -c SHA256SUMS
+        working-directory: eval
+        run: |
+          (cd data && sha256sum -c SHA256SUMS)
+          sha256sum -c notebooks/SHA256SUMS
       - name: Install locked evaluation dependencies
         run: uv sync --all-packages --group eval --extra local-embeddings
       - name: Measure retrieval on CPU
         run: >-
           uv run --no-sync python eval/tune_fusion.py --embedder "local:$MODEL"
-          --revision "$REVISION" --out report.json
+          --revision "$REVISION" --suite "$SUITE" --out report.json
       - uses: actions/upload-artifact@v6
         with:
           name: retrieval-${{ matrix.label }}
-          path: report.json
+          path: report*.json
           if-no-files-found: error
           retention-days: 14
