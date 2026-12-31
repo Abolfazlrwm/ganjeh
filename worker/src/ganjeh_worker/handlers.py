@@ -24,12 +24,12 @@ from ganjeh_core.processing.finance import format_toman, parse_bank_sms
 from ganjeh_core.processing.links import find_urls
 from ganjeh_core.processing.telegram_export import ExportFormatError, parse_export
 from ganjeh_core.reminders import describe_recurrence, has_trigger, parse_reminder
-from ganjeh_core.search.identifiers import identifier
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import fold, normalize, snippet, to_ascii_digits
 from ganjeh_worker import pipeline, replies
 from ganjeh_worker.context import WorkerContext
 from ganjeh_worker.replies import num
+from ganjeh_worker.search_replies import search_reply, show_suggestions
 
 logger = logging.getLogger(__name__)
 
@@ -123,7 +123,7 @@ async def dispatch(w: WorkerContext, user: UserContext, msg: IncomingMessage) ->
             return "خواندن متن عکس (OCR) فعال نیست. عکس را با توضیح بفرست تا توضیحش ذخیره شود."
         return None
     if text.startswith(SEARCH_PREFIXES):
-        return await search_reply(w, user, text.lstrip("؟? "))
+        return await search_reply(w, user, text.lstrip("؟? "), reply_to=msg.message_id)
     if has_trigger(text):
         return await on_reminder(w, user, text)
     if (tx := parse_bank_sms(text, msg.forward_date or msg.date)) is not None:
@@ -242,33 +242,8 @@ async def cmd_help(w: WorkerContext, user: UserContext, msg: IncomingMessage) ->
     )
 
 
-async def search_reply(
-    w: WorkerContext, user: UserContext, query: str, tag: str | None = None
-) -> str:
-    query = query.strip()
-    if not query:
-        return "بعد از /search عبارت جست‌وجو را بنویس. مثلاً: /search قسط وام"
-    async with w.sessions() as session:
-        hits = await w.search.search(session, user, query, limit=5, tag=tag)
-        items = await w.store.get_items(session, user, [h.item_id for h in hits])
-        chunks = await w.search.chunk_texts(session, user, [h.chunk_id for h in hits])
-    reference = identifier(query)
-    if not hits:
-        if reference is not None and reference.bare:
-            return "چیزی پیدا نکردم. صفرهای اول و جداکننده‌های کد را بررسی کن یا /recent را ببین."
-        return "چیزی پیدا نکردم. یک کلمه‌ی دیگر امتحان کن یا /recent را ببین."
-    label = "پیشنهادهای نزدیک به" if all(hit.match == "vector" for hit in hits) else "نتایج"
-    lines = [f"{label} «{snippet(query, 40)}»:"]
-    for index, hit in enumerate(hits, start=1):
-        if (item := items.get(hit.item_id)) is not None:
-            lines.append(
-                replies.item_line(index, item, chunks.get(hit.chunk_id), reference=reference)
-            )
-    return "\n\n".join(lines)
-
-
-async def cmd_search(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
-    return await search_reply(w, user, msg.args)
+async def cmd_search(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str | None:
+    return await search_reply(w, user, msg.args, reply_to=msg.message_id)
 
 
 async def cmd_ask(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> str:
@@ -279,7 +254,7 @@ async def cmd_ask(w: WorkerContext, user: UserContext, msg: IncomingMessage) -> 
         sources = await sources_for(session, user, w.search, w.store, question)
     result = await answer(question, sources, w.llm)
     if not result.sources:
-        return result.text
+        return f"{result.text} با /search و چند واژهٔ دیگر امتحان کن."
     if not result.used_llm:
         lines = [
             "پاسخ مستند نگرفتم. بخش‌های مرتبط آرشیوت:"
@@ -501,6 +476,8 @@ async def cmd_delete_all(w: WorkerContext, user: UserContext, msg: IncomingMessa
 
 async def on_button(w: WorkerContext, user: UserContext, data: str) -> str:
     action, _, nonce = data.partition(":")
+    if action == "near":
+        return await show_suggestions(w, user, nonce)
     if action == "snooze":
         reminder_id = await w.redis.getdel(f"ganjeh:snooze:{user.id}:{nonce}")
         if reminder_id is not None:

@@ -278,6 +278,22 @@ query about a missing subject, often with overlapping vocabulary. Keep every
 row and report this one-author diagnostic separately. It does not establish
 how often real users ask unanswerable questions.
 
+The pilot rule was chosen using development scores only. Compare the top
+cosine with rank 2, 3, 5 or 10 among distinct items, or with the mean of the
+intervening competitors through that rank. Sweep minimum gaps from 0 to
+0.030 in increments of 0.001. Protect verified references and a passage
+covering all meaningful query words. Try that rule with and without protecting
+a shared top item from BM25 and the vector search. Break remaining ties by
+smaller neighborhood and lower cutoff.
+
+The selected rule protects agreement. Compare the first item with the tenth,
+or the last available if fewer than ten distinct items compete. A gap below
+0.018 defers the list. With just one item there is no separation estimate;
+keep the existing floor. The floor still applies when keywords miss. A
+bare reference never offers approximate matches. No vector signal means
+keyword search, including for filtered or oversized archives. The new
+contrast archive is for reporting only, not parameter selection.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

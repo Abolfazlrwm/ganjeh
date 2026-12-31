@@ -34,6 +34,11 @@ class Result:
     hybrid: list[str]
     best_cosine: float
     neighbors: list[float] | None = None
+    deferred: bool | None = None
+
+    @property
+    def first_reply(self) -> list[str]:
+        return [] if self.deferred else self.hybrid
 
     def withhold(self, floor: float | None) -> bool:
         return (
@@ -187,14 +192,12 @@ def replay(
         ):
             raise ValueError("Notebook exceeds the pilot archive budget")
 
-    def vectors(prompt: str) -> tuple[list[ChunkHit], list[float] | None]:
+    def vectors(prompt: str) -> list[ChunkHit]:
         if on_demand is None:
-            return index.vector(prompt), None
+            return index.vector(prompt)
         if len(prompt) > pilot_search.MAX_QUERY:
             raise ValueError("Query exceeds the pilot budget")
-        raw = pilot_search.rank(on_demand, prompt, passages, 50, None)
-        scores = [hit.score for hit in collapse_to_items(raw)[:10]]
-        return within_margin(raw, index.vector_margin), scores
+        return pilot_search.rank(on_demand, prompt, passages, pilot_search.MAX_CHUNKS, None)
 
     warmup = search_text(searches[0]["input"])
     index.keyword(warmup)
@@ -210,12 +213,33 @@ def replay(
         start = perf_counter_ns()
         keyword = index.keyword(prompt)
         lookup = is_lookup(prompt)
-        vector, neighbors = ([], None) if lookup else vectors(prompt)
-        hybrid = ranked(keyword, vector)
+        raw = [] if lookup else vectors(prompt)
+        deferred = None
+        if on_demand is None:
+            hybrid = ranked(keyword, raw)
+        else:
+            page = pilot_search.select_page(
+                prompt,
+                keyword,
+                raw,
+                passages,
+                limit=5,
+                weight=index.vector_weight,
+                margin=index.vector_margin,
+                floor=pilot_search.FALLBACK_FLOOR,
+            )
+            assert not (page.hits and page.suggestions)
+            deferred = bool(page.suggestions)
+            hybrid = [labels[hit.item_id] for hit in page.hits or page.suggestions]
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
             # Vector-only is a separate control, outside the timed hybrid lookup.
-            vector, neighbors = vectors(prompt)
+            raw = vectors(prompt)
+        vector = within_margin(raw[:50], index.vector_margin) if on_demand else raw
+        neighbors = None
+        if on_demand is not None:
+            neighbors = [hit.score for hit in collapse_to_items(raw)[:10]]
+            assert hybrid == ranked(keyword, [] if lookup else vector)
         if not vector or not math.isfinite(vector[0].score):
             raise ValueError("Expected a finite nearest-neighbor score")
         rows.append(
@@ -227,6 +251,7 @@ def replay(
                 hybrid,
                 vector[0].score,
                 neighbors,
+                deferred,
             )
         )
     return rows, {
@@ -251,7 +276,10 @@ def notebook_report(
         from ganjeh_worker.pilot_search import FALLBACK_FLOOR  # noqa: PLC0415
 
         floor = FALLBACK_FLOOR
-    for split in ("dev", "test", "pilot"):
+    splits = ["dev", "test", "pilot"]
+    if on_demand:
+        splits.append("contrasts")
+    for split in splits:
         docs, searches = load(split, hashes)
         index = MemoryIndex(
             None if on_demand else provider, vector_weight=weight, vector_margin=margin
@@ -274,6 +302,9 @@ def notebook_report(
             "hybrid": metrics(rows, "hybrid"),
             "guarded": metrics(rows, "hybrid", floor),
         }
+        if on_demand:
+            summary[split]["first_reply"] = metrics(rows, "first_reply")
+            summary[split]["suggestion_buttons"] = sum(row.deferred is True for row in rows)
     raw = (json.dumps(rankings, allow_nan=False) + "\n").encode()
     rankings_path.write_bytes(raw)
     return {

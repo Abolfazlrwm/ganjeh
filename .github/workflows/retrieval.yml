@@ -140,22 +140,23 @@ jobs:
           from pathlib import Path
           from eval.compare_notebooks import Result, choose_floor
 
-          replay = json.loads(Path("replay.json").read_text())
           report = json.loads(Path("report.json").read_text())
           frozen = json.loads(Path("eval/results/notebooks/pilot-e5-small-qint8.json").read_text())
-          assert replay["fallback_floor"] == report["fallback_floor"] == frozen["fallback_floor"]
           rankings = json.loads(Path("report.rankings.json").read_text())
           suggested = choose_floor([Result(**row) for row in rankings["dev"]])
           assert suggested == report["development_floor"]
           print("Development cutoff:", suggested, "deployed cutoff:", report["fallback_floor"])
-          expected = rankings["pilot"]
-          assert replay["on_demand_vectors"] and replay["deleted"]
-          assert set(replay["matching_routes"]) == {"telegram", "bale"}
-          for row, ranking in zip(replay["searches"], expected, strict=True):
-              case = Result(**ranking)
-              assert row["expected"] == case.expected
-              shown = [] if case.withhold(replay["fallback_floor"]) else case.hybrid
-              assert row["shown"] == shown, row["input"]
+          for path in ("replay.json", "contrasts-replay.json"):
+              replay = json.loads(Path(path).read_text())
+              name = replay["notebook"]
+              assert replay["fallback_floor"] == report["fallback_floor"] == frozen["fallback_floor"]
+              assert replay["on_demand_vectors"] and replay["deleted"]
+              assert set(replay["matching_routes"]) == {"telegram", "bale"}
+              for row, ranking in zip(replay["searches"], rankings[name], strict=True):
+                  case = Result(**ranking)
+                  assert row["expected"] == case.expected and row["variant"] == case.variant
+                  assert row["shown"] == case.first_reply, row["input"]
+                  assert row["expanded"] == case.hybrid, row["input"]
           PY
       - uses: actions/upload-artifact@v6
         if: ${{ !cancelled() && steps.scores.outcome == 'success' }}

@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import asyncio
-import hashlib
 import json
 import os
 import re
@@ -16,26 +15,24 @@ from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
 import httpx
+import pytest
 from sqlalchemy import select
 
 from deploy.vercel import app as host
+from eval.compare_notebooks import load
 from ganjeh_core import ratelimit
 from ganjeh_core.db.models import Chunk, Item, User
 from ganjeh_core.text import normalize
 from ganjeh_worker import context, pilot_search
 from ganjeh_worker.runner import deliver_due_reminders
+from ganjeh_worker.search_replies import NEARBY, UNCERTAIN
 from tests.integration import test_pilot
 
 w = test_pilot.w
 
-DATA = Path(__file__).parents[2] / "eval" / "pilot"
 DOMAIN = "notebook-test.vercel.app"
 CLOCK = "c" * 32
 HOOK = "t" * 32
-
-
-def read_rows(filename: str) -> list[dict]:
-    return [json.loads(line) for line in (DATA / filename).read_text("utf-8").splitlines()]
 
 
 class Chat:
@@ -85,7 +82,7 @@ def saved_id(reply: str) -> int:
 
 
 def visible_ids(reply: str) -> list[int]:
-    if reply.startswith("چیزی پیدا نکردم"):
+    if reply.startswith("چیزی پیدا نکردم") or reply == UNCERTAIN:
         return []
     lines = re.findall(r"^(\d+)\. [^#\n]+#(\d+) ·", reply, re.MULTILINE)
     assert 1 <= len(lines) <= 5, reply
@@ -95,7 +92,7 @@ def visible_ids(reply: str) -> list[int]:
     return ids
 
 
-async def replay(chat: Chat, notes: dict, queries: list[dict]) -> tuple[dict, list[list[str]]]:
+async def replay(chat: Chat, notes: dict, queries: list[dict]) -> tuple[dict, list[dict]]:
     assert "/search" in await chat.send(f"/start {test_pilot.INVITE}")
     assert "هنوز چیزی" in await chat.send("", button="آخرین‌ها")
     assert not visible_ids(await chat.send("?31874"))
@@ -106,8 +103,18 @@ async def replay(chat: Chat, notes: dict, queries: list[dict]) -> tuple[dict, li
         ids[item] = label
     rankings = []
     for query in queries:
-        visible = visible_ids(await chat.send(query["input"]))
-        rankings.append([ids[item] for item in visible])
+        before = len(chat.bot.keyboards)
+        reply = await chat.send(query["input"])
+        direct = [ids[item] for item in visible_ids(reply)]
+        expanded = direct
+        if reply == UNCERTAIN:
+            assert not direct and len(chat.bot.keyboards) == before + 1
+            suggestions = await chat.send("", button=NEARBY)
+            expanded = [ids[item] for item in visible_ids(suggestions)]
+            assert expanded
+        else:
+            assert len(chat.bot.keyboards) == before
+        rankings.append(dict(query, shown=direct, expanded=expanded))
     return ids, rankings
 
 
@@ -167,16 +174,13 @@ def scores(rows: list[dict]) -> dict:
     }
 
 
-async def test_pilot_replay(w, database_url, monkeypatch):
-    notebook = read_rows("notes.jsonl")
-    notes = {n["id"]: n["text"] for n in notebook}
-    queries = read_rows("searches.jsonl")
-    assert len(notes) == len(notebook) == len(set(notes.values()))
-    assert len(queries) == len({r["input"] for r in queries})
-    assert Counter(r["expected"][0] for r in queries if len(r["expected"]) == 1) == Counter(
-        notes.keys()
-    )
-    assert all(set(r["expected"]) <= notes.keys() for r in queries)
+@pytest.mark.parametrize("split", ["pilot", "contrasts"])
+async def test_pilot_replay(w, database_url, monkeypatch, split):
+    hashes = {}
+    notes, queries = load(split, hashes)
+    if split == "pilot":
+        single = Counter(r["expected"][0] for r in queries if len(r["expected"]) == 1)
+        assert single == Counter(notes.keys())
     for name, value in {
         "VERCEL_ENV": "production",
         "VERCEL_PROJECT_PRODUCTION_URL": DOMAIN,
@@ -215,7 +219,8 @@ async def test_pilot_replay(w, database_url, monkeypatch):
         actions = {}
         for name, chat in chats.items():
             ids, rankings[name] = await replay(chat, notes, queries)
-            actions[name] = await exercise_archive(chat, w, notes, ids)
+            if split == "pilot":
+                actions[name] = await exercise_archive(chat, w, notes, ids)
         assert rankings["telegram"] == rankings["bale"]
         async with w.sessions() as db:
             assert await db.scalar(select(Chunk.id).where(Chunk.embedding.is_not(None))) is None
@@ -226,26 +231,29 @@ async def test_pilot_replay(w, database_url, monkeypatch):
         assert await db.scalar(select(User.id)) is None
         assert await db.scalar(select(Item.id)) is None
     assert await w.redis.xlen(w.queue.stream) == 0
-    rows = [dict(q, shown=shown) for q, shown in zip(queries, rankings["telegram"], strict=True)]
+    rows = rankings["telegram"]
     report = {
         "scope": "One synthetic notebook, one author, both adapters, no live messenger traffic",
         "revision": os.getenv("GITHUB_SHA"),
-        "sha256": {
-            p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in DATA.glob("*.jsonl")
-        },
+        "notebook": split,
+        "sha256": {Path(name).name: digest for name, digest in hashes.items()},
         "notes": len(notes),
         "embedding_provider": config.embedding_provider,
         "on_demand_vectors": pilot_search.bundled(),
         "fallback_floor": config.hybrid_fallback_min_cosine,
         "matching_routes": list(rankings),
         "scores": scores(rows),
+        "expanded_scores": scores([dict(row, shown=row["expanded"]) for row in rows]),
         "searches": rows,
         "archive_checks": actions,
         "deleted": True,
     }
     if output := os.getenv("GANJEH_REPLAY_REPORT"):
+        path = Path(output)
+        if split != "pilot":
+            path = path.with_name(f"{split}-{path.name}")
         await asyncio.to_thread(
-            Path(output).write_text,
+            path.write_text,
             json.dumps(report, ensure_ascii=False, indent=2) + "\n",
             encoding="utf-8",
         )
