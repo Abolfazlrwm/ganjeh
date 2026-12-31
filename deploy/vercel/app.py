@@ -20,13 +20,16 @@ from ganjeh_bot.adapters import BotApiError
 from ganjeh_core.config import Settings
 from ganjeh_core.db.migrate import MIGRATIONS, upgrade
 from ganjeh_core.logs import setup_logging
+from ganjeh_worker import pilot_search
 from ganjeh_worker.context import WorkerContext
 from ganjeh_worker.pilot import accept, drain
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(host: FastAPI) -> AsyncIterator[None]:
     setup_logging("WARNING")
+    if os.getenv("VERCEL_ENV") == "preview" and os.getenv("GANJEH_PILOT_PROBE") == "1":
+        host.state.model_ready = pilot_search.bundled() and await pilot_search.probe()
     yield
 
 
@@ -77,6 +80,7 @@ def settings() -> Settings:
         database_url=db.render_as_string(hide_password=False),
         redis_url=redis_url,
         embedding_provider="none",
+        hybrid_fallback_min_cosine=pilot_search.FALLBACK_FLOOR if pilot_search.bundled() else None,
         llm_provider="none",
         client_access=False,
         web_access=False,
@@ -115,6 +119,8 @@ async def worker(*, active: bool = True) -> AsyncIterator[WorkerContext]:
         w = WorkerContext.from_settings(settings())
         if active and not hmac.compare_digest(await w.redis.get(ACTIVE) or b"", registration_tag()):
             raise HTTPException(503, "Inactive deployment")
+        if pilot_search.bundled():
+            w.search = pilot_search.PilotSearch.from_settings(w.settings, None)
         yield w
     except HTTPException:
         raise
@@ -162,6 +168,9 @@ async def schedule(url: str) -> None:
 
 @app.get("/healthz")
 async def health() -> dict[str, str]:
+    if os.getenv("VERCEL_ENV") == "preview" and os.getenv("GANJEH_PILOT_PROBE") == "1":
+        ready = getattr(app.state, "model_ready", False)
+        return {"service": "ganjeh", "model": "ready" if ready else "unavailable"}
     return {"service": "ganjeh"}
 
 
@@ -171,11 +180,14 @@ async def status(request: Request, response: Response) -> dict[str, bool]:
     production_url(request)
     response.headers["Cache-Control"] = "no-store"
     async with worker() as w:
-        return {
+        checks = {
             "telegram": "telegram" in w.adapters,
             "bale": "bale" in w.adapters,
             "recent_tick": await w.redis.get(RECENT_TICK) == registration_tag(),
         }
+        if pilot_search.bundled():
+            checks["semantic"] = await pilot_search.probe()
+        return checks
 
 
 @app.post("/internal/activate")

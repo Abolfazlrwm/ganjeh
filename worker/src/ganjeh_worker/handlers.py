@@ -257,7 +257,8 @@ async def search_reply(
         if reference is not None and reference.bare:
             return "چیزی پیدا نکردم. صفرهای اول و جداکننده‌های کد را بررسی کن یا /recent را ببین."
         return "چیزی پیدا نکردم. یک کلمه‌ی دیگر امتحان کن یا /recent را ببین."
-    lines = [f"نتایج «{snippet(query, 40)}»:"]
+    label = "پیشنهادهای نزدیک به" if all(hit.match == "vector" for hit in hits) else "نتایج"
+    lines = [f"{label} «{snippet(query, 40)}»:"]
     for index, hit in enumerate(hits, start=1):
         if (item := items.get(hit.item_id)) is not None:
             lines.append(

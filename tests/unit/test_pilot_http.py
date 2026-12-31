@@ -28,6 +28,25 @@ def test_unauthorized_requests_do_not_open_storage(monkeypatch) -> None:
     assert client.get("/healthz").json() == {"service": "ganjeh"}
 
 
+def test_preview_can_rank_a_sample_without_storage_or_bot_credentials(monkeypatch):
+    probe = AsyncMock(return_value=True)
+    connect = Mock(side_effect=AssertionError("Preview opened storage"))
+    monkeypatch.setattr(host, "setup_logging", Mock())
+    monkeypatch.setenv("GANJEH_PILOT_PROBE", "1")
+    monkeypatch.setattr(host.pilot_search, "probe", probe)
+    monkeypatch.setattr(host.pilot_search, "bundled", lambda: True)
+    monkeypatch.setattr(host.WorkerContext, "from_settings", connect)
+    monkeypatch.setenv("VERCEL_ENV", "preview")
+    with TestClient(host.app) as client:
+        for _ in range(2):
+            assert client.get("/healthz").json()["model"] == "ready"
+    monkeypatch.setenv("VERCEL_ENV", "production")
+    with TestClient(host.app) as client:
+        assert client.get("/healthz").json() == {"service": "ganjeh"}
+    probe.assert_awaited_once()
+    connect.assert_not_called()
+
+
 def test_only_new_updates_start_a_drain(monkeypatch) -> None:
     @asynccontextmanager
     async def active():

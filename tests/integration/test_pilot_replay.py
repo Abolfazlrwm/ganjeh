@@ -20,9 +20,9 @@ from sqlalchemy import select
 
 from deploy.vercel import app as host
 from ganjeh_core import ratelimit
-from ganjeh_core.db.models import Item, User
+from ganjeh_core.db.models import Chunk, Item, User
 from ganjeh_core.text import normalize
-from ganjeh_worker import context
+from ganjeh_worker import context, pilot_search
 from ganjeh_worker.runner import deliver_due_reminders
 from tests.integration import test_pilot
 
@@ -205,6 +205,11 @@ async def test_pilot_replay(w, database_url, monkeypatch):
     monkeypatch.setattr(ratelimit, "time", SimpleNamespace(time=lambda: next(times)))
     transport = httpx.ASGITransport(app=host.app)
     async with httpx.AsyncClient(transport=transport, base_url=f"https://{DOMAIN}") as client:
+        if pilot_search.bundled():
+            status = await client.get(
+                "/internal/status", headers={"Authorization": "Bearer " + "p" * 32}
+            )
+            assert status.json()["semantic"] is True
         chats = {name: Chat(client, bot) for name, bot in w.adapters.items()}
         rankings = {}
         actions = {}
@@ -212,6 +217,8 @@ async def test_pilot_replay(w, database_url, monkeypatch):
             ids, rankings[name] = await replay(chat, notes, queries)
             actions[name] = await exercise_archive(chat, w, notes, ids)
         assert rankings["telegram"] == rankings["bale"]
+        async with w.sessions() as db:
+            assert await db.scalar(select(Chunk.id).where(Chunk.embedding.is_not(None))) is None
         for chat in chats.values():
             await chat.send("/delete_all")
             assert "حذف شدند" in await chat.send("", button="حذف آرشیو")
@@ -228,6 +235,8 @@ async def test_pilot_replay(w, database_url, monkeypatch):
         },
         "notes": len(notes),
         "embedding_provider": config.embedding_provider,
+        "on_demand_vectors": pilot_search.bundled(),
+        "fallback_floor": config.hybrid_fallback_min_cosine,
         "matching_routes": list(rankings),
         "scores": scores(rows),
         "searches": rows,

@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import math
 from collections import Counter, defaultdict
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
@@ -92,12 +93,8 @@ class MemoryIndex:
         if self.embedder is None or not self.chunks:
             return []
         q = self.embedder.embed_query(respell_for_vectors(query, self._postings))
-        scored = [
-            (_cosine(q, chunk.vector), chunk) for chunk in self.chunks if chunk.vector is not None
-        ]
-        scored.sort(key=lambda pair: (-pair[0], pair[1].chunk_id))
-        hits = [ChunkHit(c.chunk_id, c.item_id, s) for s, c in scored[:limit]]
-        return within_margin(hits, self.vector_margin)
+        vectors = ((c.chunk_id, c.item_id, c.vector) for c in self.chunks if c.vector is not None)
+        return rank_vectors(q, vectors, limit=limit, margin=self.vector_margin)
 
     def search(self, query: str, limit: int = 10, mode: str = "hybrid") -> list[SearchHit]:
         keyword = self.keyword(query) if mode in ("hybrid", "keyword") else []
@@ -110,6 +107,18 @@ class MemoryIndex:
             vector_weight=self.vector_weight,
             fallback_min_cosine=self.fallback_min_cosine if mode == "hybrid" else None,
         )
+
+
+def rank_vectors(
+    query: list[float],
+    vectors: Iterable[tuple[int, int, list[float]]],
+    *,
+    limit: int,
+    margin: float | None,
+) -> list[ChunkHit]:
+    hits = [ChunkHit(cid, item, _cosine(query, vector)) for cid, item, vector in vectors]
+    hits.sort(key=lambda hit: (-hit.score, hit.chunk_id))
+    return within_margin(hits[:limit], margin)
 
 
 def _cosine(a: list[float], b: list[float]) -> float:

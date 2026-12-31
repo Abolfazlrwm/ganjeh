@@ -198,8 +198,7 @@ previous pilot it also hid a misspelling that used to work. Keep the floor
 | [BGE-M3](results/notebooks/bge-m3.rankings.json) | 2440964 | 87.704302 |
 
 BGE-M3 exceeded the memory budget despite the most top-five hits. E5 base
-stays the installation example; E5 small costs less memory and time. This does
-not change the keyword-only hosted trial.
+stays the installation example; E5 small costs less memory and time.
 
 To reproduce, dispatch **Compare retrieval models** with `suite=notebooks`
 and `model=all`. `v2` remains the default. For the exact revision, use the
@@ -221,6 +220,38 @@ new blind test. The 72 test paraphrase lists did not change. See the
 
 A bare reference skips query embedding in the product. The benchmark still
 runs the vector-only control, outside the hybrid timer for these queries.
+
+### On-demand pilot
+
+The [pilot run](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52958151176)
+used the same synthetic, single-author notebooks after the earlier comparisons.
+This is a regression check, not an independent user study. The quantized E5 Small
+build trades CPU time per search for not storing vectors. It is separate from
+the installation example.
+
+| Test notebook | Paraphrase @1 | Paraphrase @5 | Control @5 | Correctly empty |
+|---|---:|---:|---:|---:|
+| Keywords | 25/72 | 36/72 | 68/72 | 10/36 |
+| E5 Small qint8 + BM25 | 38/72 | 55/72 | 70/72 | 0/36 |
+| Same, fallback floor 0.82 | 38/72 | 55/72 | 70/72 | 2/36 |
+
+The hybrid recovered 20 paraphrases and lost one about kite supplies. All 12
+identifier controls ranked first. Development selected 0.82 using the rule
+above; the cutoff withheld two false suggestions on test but still returned
+results on 34 unanswerable queries. On the separate pilot notebook it hid one
+correct match for a misspelled parking query. The cutoff is specific to this
+build, not a general relevance score.
+
+The [summary](results/notebooks/pilot-e5-small-qint8.json) records a peak RSS of
+561476 KiB and a warm test p95 of 170.165881 ms on one inference thread. Unlike
+the indexed comparisons, this timer includes encoding the passages in batches of
+eight on every non-lookup search. It excludes decryption, database calls, cold
+starts and messenger latency. See the [ordered lists](results/notebooks/pilot-e5-small-qint8.rankings.json).
+
+Dispatch **Compare retrieval models** with `suite=notebooks` and
+`model=pilot-e5-small`. The measured run checked both simulated messenger
+routes before filtering. The workflow now checks the filtered lists against
+both routes as well as the development cutoff. No live chats are involved.
 
 ## Next independent set
 

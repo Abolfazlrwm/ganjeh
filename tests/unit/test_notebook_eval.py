@@ -97,7 +97,7 @@ def test_published_counts_replay_from_the_frozen_rankings() -> None:
     hashes = {}
     inputs = {split: load(split, hashes) for split in ("dev", "test", "pilot")}
     folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
-    for name in ("multilingual-e5-small", "multilingual-e5-base", "bge-m3"):
+    for name in ("multilingual-e5-small", "multilingual-e5-base", "bge-m3", "pilot-e5-small-qint8"):
         report = json.loads((folder / f"{name}.json").read_bytes())
         raw = (folder / f"{name}.rankings.json").read_bytes()
         assert hashes == report["sha256"]

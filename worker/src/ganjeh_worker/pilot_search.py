@@ -1,0 +1,138 @@
+"""Search a small encrypted archive without storing embeddings between requests."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import os
+import threading
+from datetime import date
+from functools import cache
+from pathlib import Path
+from typing import NamedTuple
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from ganjeh_core.db.models import Chunk
+from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
+from ganjeh_core.search.finglish import respell_for_vectors, respelling_terms
+from ganjeh_core.search.memory import rank_vectors
+from ganjeh_core.search.pg import PgSearch
+from ganjeh_core.search.scoring import ChunkHit
+from ganjeh_core.store import UserContext
+from ganjeh_core.text import term_frequencies
+
+MODEL = "intfloat/multilingual-e5-small"
+REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
+BUNDLE = Path(__file__).resolve().with_name("e5")
+# Selected on the development notebook for this quantized graph, not E5 base.
+FALLBACK_FLOOR = 0.82
+MAX_CHUNKS = 96
+MAX_CHARS = 8192
+MAX_QUERY = 512
+TIMEOUT = 6.0
+_inference = threading.Lock()
+logger = logging.getLogger(__name__)
+
+
+class Passage(NamedTuple):
+    chunk_id: int
+    item_id: int
+    text: str
+
+
+def bundled() -> bool:
+    return (BUNDLE / "onnx/model.onnx").is_file()
+
+
+@cache
+def model() -> FastEmbedProvider:
+    if not bundled():
+        raise FileNotFoundError("Pilot model is not bundled")
+    os.environ["HF_HUB_OFFLINE"] = "1"
+    os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
+    os.environ["TOKENIZERS_PARALLELISM"] = "false"
+    return FastEmbedProvider(MODEL, model_path=str(BUNDLE), threads=1, batch_size=8)
+
+
+def rank(
+    provider: EmbeddingProvider,
+    query: str,
+    passages: list[Passage],
+    limit: int,
+    margin: float | None,
+) -> list[ChunkHit]:
+    texts = [p.text for p in passages]
+    if respelling_terms(query):
+        known = {term for text in texts for term in term_frequencies(text)}
+        query = respell_for_vectors(query, known)
+    prompt = provider.embed_query(query)
+    documents = provider.embed_documents(texts)
+    vectors = (
+        (p.chunk_id, p.item_id, vector) for p, vector in zip(passages, documents, strict=True)
+    )
+    return rank_vectors(prompt, vectors, limit=limit, margin=margin)
+
+
+def _infer(query: str, passages: list[Passage], limit: int, margin: float | None) -> list[ChunkHit]:
+    # A timeout cancels the waiter, not the ONNX thread. Never queue work behind it.
+    if not _inference.acquire(blocking=False):
+        return []
+    try:
+        return rank(model(), query, passages, limit, margin)
+    finally:
+        _inference.release()
+
+
+async def nearest(
+    query: str, passages: list[Passage], limit: int, margin: float | None
+) -> list[ChunkHit]:
+    try:
+        async with asyncio.timeout(TIMEOUT):
+            return await asyncio.to_thread(_infer, query, passages, limit, margin)
+    except Exception as exc:
+        logger.warning("Pilot vectors unavailable (%s)", type(exc).__name__)
+        return []
+
+
+async def probe() -> bool:
+    sample = [
+        Passage(1, 1, "برای کیک دو لیوان آرد لازم است"),
+        Passage(2, 2, "پرواز تهران به شیراز صبح پنجشنبه است"),
+    ]
+    hits = await nearest("بلیط هواپیما", sample, 1, None)
+    return bool(hits and hits[0].item_id == 2)
+
+
+class PilotSearch(PgSearch):
+    async def vector(
+        self,
+        session: AsyncSession,
+        ctx: UserContext,
+        query: str,
+        *,
+        limit: int = 50,
+        tag: str | None = None,
+        day: date | None = None,
+    ) -> list[ChunkHit]:
+        if tag or day or limit <= 0 or not query.strip() or len(query) > MAX_QUERY:
+            return []
+        rows = (
+            await session.execute(
+                select(Chunk.id, Chunk.item_id, Chunk.text_ct)
+                .where(Chunk.user_id == ctx.id)
+                .order_by(Chunk.id)
+                .limit(MAX_CHUNKS + 1)
+            )
+        ).all()
+        # A prefix of an archive would systematically favor older notes.
+        if not rows or len(rows) > MAX_CHUNKS:
+            return []
+        passages = [
+            Passage(row.id, row.item_id, ctx.cipher.decrypt(row.text_ct, "chunk.text"))
+            for row in rows
+        ]
+        if sum(len(p.text) for p in passages) > MAX_CHARS:
+            return []
+        return await nearest(query, passages, limit, self.vector_margin)

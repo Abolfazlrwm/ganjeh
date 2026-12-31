@@ -1,0 +1,132 @@
+from __future__ import annotations
+
+import asyncio
+import hashlib
+import json
+import os
+import threading
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
+
+import httpx
+import pytest
+
+from deploy.vercel import prepare_model
+from ganjeh_core.providers.embeddings import HashEmbedding
+from ganjeh_core.search.memory import MemoryIndex
+from ganjeh_worker import pilot_search as search
+
+SAMPLE = [search.Passage(7, 2, "قطار رشت"), search.Passage(9, 3, "رمز وای فای کافه")]
+
+
+def test_bundle_and_cutoff_match_the_measured_graph():
+    folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
+    report = json.loads((folder / "pilot-e5-small-qint8.json").read_bytes())
+    (graph,) = [
+        digest for name, (_, digest) in prepare_model.FILES.items() if name.endswith(".onnx")
+    ]
+    assert report["graph_sha256"] == graph
+    assert report["model_revision"] == search.REVISION
+    assert report["model"] == search.MODEL
+    assert report["fallback_floor"] == search.FALLBACK_FLOOR
+
+
+def test_on_demand_ranking_matches_the_index_and_keeps_chunk_ids() -> None:
+    provider = HashEmbedding(64)
+    index = MemoryIndex(provider, vector_margin=0.03)
+    for p in SAMPLE:
+        index.add(p.item_id, p.text)
+    for query in ("بلیط قطار", "ramz wifi kafe"):
+        hits = search.rank(provider, query, SAMPLE, 5, index.vector_margin)
+        expected = index.vector(query, 5)
+        assert [(h.chunk_id, h.item_id, h.score) for h in hits] == [
+            (SAMPLE[h.chunk_id].chunk_id, h.item_id, h.score) for h in expected
+        ]
+
+
+async def test_failure_does_not_log_messages_or_errors(monkeypatch, caplog) -> None:
+    monkeypatch.setattr(search, "model", Mock(side_effect=RuntimeError("sensitive detail")))
+    assert await search.nearest("private query", SAMPLE, 5, None) == []
+    assert "RuntimeError" in caplog.text
+    assert "sensitive detail" not in caplog.text
+    assert "private query" not in caplog.text
+    assert all(p.text not in caplog.text for p in SAMPLE)
+
+
+async def test_deadline_does_not_leave_a_queue_of_background_jobs(monkeypatch) -> None:
+    entered, release = threading.Event(), threading.Event()
+
+    def slow_model():
+        entered.set()
+        assert release.wait(5)
+        return HashEmbedding()
+
+    load = Mock(side_effect=slow_model)
+    monkeypatch.setattr(search, "model", load)
+    monkeypatch.setattr(search, "TIMEOUT", 0.1)
+    try:
+        pending = asyncio.create_task(search.nearest("رشت", SAMPLE, 1, None))
+        assert await asyncio.to_thread(entered.wait, 2)
+        assert await pending == []
+        assert await search.nearest("کافه", SAMPLE, 1, None) == []
+        load.assert_called_once()
+    finally:
+        release.set()
+        assert await asyncio.to_thread(search._inference.acquire, True, 2)
+        search._inference.release()
+    assert (await search.nearest("قطار رشت", SAMPLE, 1, None))[0].chunk_id == 7
+
+
+async def test_filters_and_long_queries_do_not_scan_the_archive() -> None:
+    from datetime import date
+
+    pg = search.PilotSearch(None)
+    db = AsyncMock()
+    for filters in ({"day": date(2026, 1, 2)}, {"tag": "سفر"}, {"limit": 0}):
+        assert not await pg.vector(db, object(), "بلیط", **filters)
+    assert not await pg.vector(db, object(), "a" * (search.MAX_QUERY + 1))
+    db.execute.assert_not_awaited()
+
+
+def test_loading_is_offline_and_only_the_model_is_cached(monkeypatch, tmp_path):
+    monkeypatch.setattr(search, "BUNDLE", tmp_path)
+    factory = Mock()
+    monkeypatch.setattr(search, "FastEmbedProvider", factory)
+    for name in ("HF_HUB_OFFLINE", "HF_HUB_DISABLE_TELEMETRY", "TOKENIZERS_PARALLELISM"):
+        monkeypatch.setenv(name, "unset")
+    search.model.cache_clear()
+    try:
+        with pytest.raises(FileNotFoundError):
+            search.model()
+        factory.assert_not_called()
+        (tmp_path / "onnx").mkdir()
+        (tmp_path / "onnx/model.onnx").touch()
+        assert search.model() is search.model()
+        factory.assert_called_once_with(
+            search.MODEL, model_path=str(tmp_path), threads=1, batch_size=8
+        )
+        assert os.environ["HF_HUB_OFFLINE"] == "1"
+        assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
+    finally:
+        search.model.cache_clear()
+
+
+def test_build_rejects_unverified_assets(tmp_path, monkeypatch, respx_mock):
+    monkeypatch.delenv("VERCEL", raising=False)
+    monkeypatch.delenv("GITHUB_ACTIONS", raising=False)
+    with pytest.raises(SystemExit, match="in CI"):
+        prepare_model.prepare()
+    sample = b"test"
+    monkeypatch.setattr(
+        prepare_model, "FILES", {"config.json": (4, hashlib.sha256(sample).hexdigest())}
+    )
+    url = f"https://huggingface.co/{search.MODEL}/resolve/{search.REVISION}/config.json"
+    route = respx_mock.get(url)
+    with httpx.Client() as client:
+        for i, invalid in enumerate((b"tes", b"test!", b"fail")):
+            route.mock(return_value=httpx.Response(200, content=invalid))
+            with pytest.raises(ValueError, match=r"asset|content"):
+                prepare_model.fetch(client, "config.json", tmp_path / str(i))
+        route.mock(return_value=httpx.Response(200, content=sample))
+        prepare_model.fetch(client, "config.json", tmp_path / "checked")
+        assert (tmp_path / "checked").read_bytes() == sample
