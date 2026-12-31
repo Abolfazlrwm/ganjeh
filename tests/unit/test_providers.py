@@ -130,6 +130,36 @@ def test_weighted_rrf_prefers_the_heavier_signal() -> None:
     assert rrf_fuse(keyword, vector, limit=2, vector_weight=0.3)[0].item_id == 10
 
 
+def test_fallback_floor_accepts_or_rejects_the_whole_vector_list() -> None:
+    from ganjeh_core.search.scoring import ChunkHit, rrf_fuse
+
+    vector = [ChunkHit(1, 1, 0.80), ChunkHit(2, 2, 0.78)]
+    keyword = [ChunkHit(3, 3, 2.0)]
+    original = rrf_fuse([], vector, limit=5)
+    assert len(original) == 2
+    assert rrf_fuse([], vector, limit=5, fallback_min_cosine=0.80) == original
+    assert rrf_fuse([], vector, limit=5, fallback_min_cosine=0.81) == []
+    assert rrf_fuse(keyword, vector, limit=5, fallback_min_cosine=0.81) == rrf_fuse(
+        keyword, vector, limit=5
+    )
+    assert rrf_fuse(keyword, [], limit=5, fallback_min_cosine=0.81)[0].item_id == 3
+    assert rrf_fuse([], [], limit=5, fallback_min_cosine=0.81) == []
+
+
+def test_fallback_cosine_is_opt_in_and_bounded(monkeypatch: pytest.MonkeyPatch) -> None:
+    from pydantic import ValidationError
+
+    key = "GANJEH_HYBRID_FALLBACK_MIN_COSINE"
+    monkeypatch.delenv(key, raising=False)
+    assert Settings(_env_file=None).hybrid_fallback_min_cosine is None
+    monkeypatch.setenv(key, "0.81")
+    assert Settings(_env_file=None).hybrid_fallback_min_cosine == 0.81
+    for value in ("-1.01", "1.01", "NaN"):
+        monkeypatch.setenv(key, value)
+        with pytest.raises(ValidationError, match="hybrid_fallback_min_cosine"):
+            Settings(_env_file=None)
+
+
 def test_vector_margin_drops_the_long_tail() -> None:
     from ganjeh_core.search.scoring import ChunkHit, within_margin
 

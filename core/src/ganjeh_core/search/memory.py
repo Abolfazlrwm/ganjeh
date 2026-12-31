@@ -42,6 +42,7 @@ class MemoryIndex:
     embedder: EmbeddingProvider | None = None
     vector_weight: float = 1.0
     vector_margin: float | None = None
+    fallback_min_cosine: float | None = field(default=None, kw_only=True)
     chunks: list[_Chunk] = field(default_factory=list)
     _postings: dict[str, list[int]] = field(default_factory=lambda: defaultdict(list))
 
@@ -86,7 +87,13 @@ class MemoryIndex:
     def search(self, query: str, limit: int = 10, mode: str = "hybrid") -> list[SearchHit]:
         keyword = self.keyword(query) if mode in ("hybrid", "keyword") else []
         vector = self.vector(query) if mode in ("hybrid", "vector") else []
-        return rrf_fuse(keyword, vector, limit=limit, vector_weight=self.vector_weight)
+        return rrf_fuse(
+            keyword,
+            vector,
+            limit=limit,
+            vector_weight=self.vector_weight,
+            fallback_min_cosine=self.fallback_min_cosine if mode == "hybrid" else None,
+        )
 
 
 def _cosine(a: list[float], b: list[float]) -> float:

@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import hashlib
+import json
 from collections import Counter
+from pathlib import Path
 
 from eval.compare_notebooks import (
     Result,
@@ -81,7 +84,67 @@ def test_replay_ranks_like_the_configured_search() -> None:
     docs, cases = load("pilot", {})
     labels = list(docs)
     rows, _ = replay(index, docs, cases)
+    index.fallback_min_cosine = 0.5
     for case, row in zip(cases, rows, strict=True):
         for mode in ("keyword", "vector", "hybrid"):
             hits = index.search(search_text(case["input"]), limit=5, mode=mode)
-            assert getattr(row, mode) == [labels[hit.item_id] for hit in hits]
+            withheld = mode == "hybrid" and row.withhold(index.fallback_min_cosine)
+            expected = [] if withheld else getattr(row, mode)
+            assert expected == [labels[hit.item_id] for hit in hits]
+
+
+def test_published_counts_replay_from_the_frozen_rankings() -> None:
+    hashes = {}
+    inputs = {split: load(split, hashes) for split in ("dev", "test", "pilot")}
+    folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
+    for name in ("multilingual-e5-small", "multilingual-e5-base", "bge-m3"):
+        report = json.loads((folder / f"{name}.json").read_bytes())
+        raw = (folder / f"{name}.rankings.json").read_bytes()
+        assert hashes == report["sha256"]
+        assert hashlib.sha256(raw).hexdigest() == report["rankings_sha256"]
+        records = json.loads(raw)
+        floor = report["fallback_floor"]
+        for split, (docs, cases) in inputs.items():
+            rows = [Result(**row) for row in records[split]]
+            if split == "dev":
+                assert floor == choose_floor(rows)
+            summary = report[split]
+            assert len(docs) == summary["documents"]
+            assert len(cases) == len(rows) == summary["queries"]
+            for case, row in zip(cases, rows, strict=True):
+                assert row.variant == case["variant"] and row.expected == case["expected"]
+                for shown in (row.keyword, row.vector, row.hybrid):
+                    assert len(shown) == len(set(shown)) <= 5
+                    assert set(shown) <= docs.keys()
+            assert paired_changes(rows) == summary["paraphrase_vs_keyword"]
+            for mode in ("keyword", "vector", "hybrid"):
+                assert metrics(rows, mode) == summary[mode]
+            assert metrics(rows, "hybrid", floor) == summary["guarded"]
+
+
+def test_notebook_tables_match_the_linked_model_and_mode() -> None:
+    root = Path(__file__).parents[2] / "eval"
+    text = (root / "README.md").read_text("utf-8")
+    for name in ("multilingual-e5-small", "multilingual-e5-base", "bge-m3"):
+        path = f"results/notebooks/{name}"
+        report = json.loads((root / f"{path}.json").read_bytes())
+        test = report["test"]
+        methods = {
+            "keyword": "| BM25",
+            "vector": f"]({path}.json) alone",
+            "hybrid": f"]({path}.json) + BM25",
+        }
+        if (floor := report["fallback_floor"]) is not None:
+            methods["guarded"] = f"{methods['hybrid']}, floor {floor}"
+        for mode, label in methods.items():
+            counts = test[mode]
+            para, control = counts["paraphrase"], counts["controls"]
+            row = (
+                f"{label} | {para['hits_at_1']}/{para['queries']} | "
+                f"{para['hits_at_5']}/{para['queries']} | "
+                f"{control['hits_at_5']}/{control['queries']} | "
+                f"{counts['empty_when_absent']}/{counts['absent']} |"
+            )
+            assert row in text
+        cost = f"]({path}.rankings.json) | {report['peak_rss_kib']} | {test['hybrid_ms_p95']} |"
+        assert cost in text
