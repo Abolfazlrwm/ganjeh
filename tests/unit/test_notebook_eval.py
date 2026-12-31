@@ -36,21 +36,26 @@ def test_notebooks_have_separate_targets_and_questions() -> None:
             assert len(counts) == 6 and set(counts.values()) == {size // 6}
 
 
-def test_contrast_queries_use_separate_notes_and_include_near_misses():
-    hashes = {}
-    docs, prompts = load("contrasts", hashes)
-    assert len(docs) == 24
-    assert Counter(row["variant"] for row in prompts) == {
-        "paraphrase": 24,
-        "control": 24,
-        "absent": 24,
-    }
-    assert set(hashes) == {"notebooks/contrasts.jsonl"}
-    queries = {search_text(row["input"]) for row in prompts}
-    for split in ("dev", "test", "pilot"):
-        original, cases = load(split, {})
-        assert set(docs.values()).isdisjoint(original.values())
-        assert queries.isdisjoint(search_text(case["input"]) for case in cases)
+def test_topic_notebooks_are_disjoint_from_the_older_archives() -> None:
+    for split, size in (("contrasts", 24), ("subjects", 30)):
+        hashes = {}
+        docs, queries = load(split, hashes)
+        assert len(docs) == size
+        assert Counter(row["variant"] for row in queries) == {
+            "paraphrase": size,
+            "control": size,
+            "absent": size,
+        }
+        assert set(hashes) == {f"notebooks/{split}.jsonl"}
+        prompts = {search_text(row["input"]) for row in queries}
+        older = ["dev", "test", "pilot"]
+        if split == "subjects":
+            older.append("contrasts")
+        for other in older:
+            previous, cases = load(other, {})
+            assert docs.keys().isdisjoint(previous)
+            assert set(docs.values()).isdisjoint(previous.values())
+            assert prompts.isdisjoint(search_text(case["input"]) for case in cases)
 
 
 def test_pilot_replay_does_not_retune_the_deployed_cutoff(monkeypatch, tmp_path):

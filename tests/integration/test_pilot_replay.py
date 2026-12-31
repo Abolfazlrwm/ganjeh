@@ -19,7 +19,7 @@ import pytest
 from sqlalchemy import select
 
 from deploy.vercel import app as host
-from eval.compare_notebooks import load
+from eval.compare_notebooks import PAIRED, load
 from ganjeh_core import ratelimit
 from ganjeh_core.db.models import Chunk, Item, User
 from ganjeh_core.text import normalize
@@ -174,7 +174,7 @@ def scores(rows: list[dict]) -> dict:
     }
 
 
-@pytest.mark.parametrize("split", ["pilot", "contrasts"])
+@pytest.mark.parametrize("split", ["pilot", *PAIRED])
 async def test_pilot_replay(w, database_url, monkeypatch, split):
     hashes = {}
     notes, queries = load(split, hashes)

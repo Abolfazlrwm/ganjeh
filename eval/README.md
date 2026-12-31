@@ -329,6 +329,26 @@ button presses. The earlier test and development measurements are in memory.
 The test p95 was 305.459727 ms on this runner, above the 250 ms target used
 for the indexed models. This is not a measurement of live chat latency.
 
+### Does the note cover the subject?
+
+The two retrieval methods can agree because they both match the same words.
+For example, an entrance card for a trade show is not a dorm access card.
+The contrast notebook exposed that failure, so treat it as a regression set.
+
+Freeze [another notebook](notebooks/subjects.jsonl) before scoring. It includes
+pairs of notes about similar things, spelling variants, codes and unrelated
+searches. Each note has a paraphrase, a control and a question with no answer
+in this archive. All are synthetic and come from one author. Keep every row;
+do not use these cases to choose a rule or a threshold.
+
+Compare each first reply with the existing separation rule on the **same**
+rankings. Use development only to design the check. Require fewer immediate
+results on absent queries while retaining at least 90% of previously correct
+paraphrases and 97% of previously correct controls in the first five results.
+Keep exact lookups first and preserve the entire expanded list on every split.
+Report the new notebook separately, including any correct results that now
+need an extra tap. These are simulated actions, not observed user behavior.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

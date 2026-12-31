@@ -23,6 +23,7 @@ if TYPE_CHECKING:
     from ganjeh_core.providers.embeddings import EmbeddingProvider
 
 HERE = Path(__file__).parent
+PAIRED = ("contrasts", "subjects")
 
 
 @dataclass
@@ -135,12 +136,12 @@ def load(split: str, hashes: dict[str, str]) -> tuple[dict[str, str], list[dict]
         raw = (HERE / relative).read_bytes()
         hashes[relative] = hashlib.sha256(raw).hexdigest()
         rows = [json.loads(line) for line in raw.splitlines()]
-        if split in ("pilot", "contrasts"):
+        if split == "pilot" or split in PAIRED:
             return rows
         return [row for row in rows if row["split"] == split]
 
-    if split == "contrasts":
-        notes = read("contrasts")
+    if split in PAIRED:
+        notes = read(split)
         searches = [
             {
                 "input": row[kind],
@@ -278,7 +279,7 @@ def notebook_report(
         floor = FALLBACK_FLOOR
     splits = ["dev", "test", "pilot"]
     if on_demand:
-        splits.append("contrasts")
+        splits.extend(PAIRED)
     for split in splits:
         docs, searches = load(split, hashes)
         index = MemoryIndex(
