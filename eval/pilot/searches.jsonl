@@ -1,0 +1,46 @@
+{"variant": "literal", "input": "؟مقوای جلد پشت پنجره", "expected": ["cover"]}
+{"variant": "literal", "input": "/search کلید یدک خانه", "expected": ["home"]}
+{"variant": "literal", "input": "?قطار رفت رشت", "expected": ["outbound"]}
+{"variant": "literal", "input": "؟لامپ چراغ مطالعه", "expected": ["lamp"]}
+{"variant": "literal", "input": "/search نان گردویی", "expected": ["bread"]}
+{"variant": "literal", "input": "؟پیش‌پرداخت ویرایش", "expected": ["editing"]}
+{"variant": "keyboard", "input": "?31874", "expected": ["package"]}
+{"variant": "keyboard", "input": "؟صحافي فرهنگ كوچك", "expected": ["binding"]}
+{"variant": "keyboard", "input": "/search ثبت نام سفالگري", "expected": ["pottery"]}
+{"variant": "keyboard", "input": "?نسخه نهايي قرارداد طراحي", "expected": ["contract"]}
+{"variant": "keyboard", "input": "؟لاستيک 26 دوچرخه", "expected": ["bike"]}
+{"variant": "keyboard", "input": "؟٤٠٦", "expected": ["locker"]}
+{"variant": "colloquial", "input": "؟اون شارژره رو بعد جلسه کجا گذاشتم؟", "expected": ["charger"]}
+{"variant": "colloquial", "input": "/search واسه قطع شدن نت بالا چی گفتن", "expected": ["cable"]}
+{"variant": "colloquial", "input": "؟از رشت با چی برمی‌گشتم", "expected": ["inbound"]}
+{"variant": "colloquial", "input": "?کی به گلدون برگ‌انجیری آب بدم", "expected": ["plant"]}
+{"variant": "colloquial", "input": "؟عینکم چقد آب خورد؟", "expected": ["glasses"]}
+{"variant": "colloquial", "input": "/search آخرش واسه ضبط کجا رفتیم", "expected": ["recording"]}
+{"variant": "typo", "input": "؟پيشفاكتور كاغد نخودی", "expected": ["paper"]}
+{"variant": "typo", "input": "؟بيمه دوچرحه", "expected": ["insurance"]}
+{"variant": "typo", "input": "?زیب کوله پشتی", "expected": ["zipper"]}
+{"variant": "typo", "input": "/search فیلتر تسفیه", "expected": ["filter"]}
+{"variant": "typo", "input": "؟پارکنیگ همیایش", "expected": ["parking"]}
+{"variant": "typo", "input": "؟عضویط کتابخونه", "expected": ["library"]}
+{"variant": "paraphrase", "input": "؟چه روزی می‌شد عصر برای ترمیم برم", "expected": ["dentist"]}
+{"variant": "paraphrase", "input": "?پشتیبان کارهام رو چه روزی بگیرم", "expected": ["backup"]}
+{"variant": "paraphrase", "input": "/search برای جرم‌گیری کتری از چی استفاده کردم", "expected": ["kettle"]}
+{"variant": "paraphrase", "input": "؟مهلت مرجوعی هندزفری", "expected": ["headphones"]}
+{"variant": "paraphrase", "input": "؟کی قراره اشتباه‌های بخش پایانی کتاب رو بگیره", "expected": ["proof"]}
+{"variant": "paraphrase", "input": "؟عکس‌های دوربین آنالوگ رو کجا تحویل دادم", "expected": ["film"]}
+{"variant": "finglish", "input": "?kif doorbin", "expected": ["camera"]}
+{"variant": "finglish", "input": "?ejare kargah", "expected": ["lease"]}
+{"variant": "finglish", "input": "?ghahve moka", "expected": ["coffee"]}
+{"variant": "finglish", "input": "?kelas zaban", "expected": ["class"]}
+{"variant": "finglish", "input": "?chaye lahijan", "expected": ["tea"]}
+{"variant": "finglish", "input": "?tamirgah charkh khayati", "expected": ["repair"]}
+{"variant": "multiple", "input": "؟بلیط‌های سفر رشت", "expected": ["outbound", "inbound"]}
+{"variant": "multiple", "input": "؟دوچرخه", "expected": ["bike", "insurance"]}
+{"variant": "multiple", "input": "؟فرهنگ کوچک", "expected": ["binding", "editing"]}
+{"variant": "multiple", "input": "؟کتابخانه", "expected": ["library", "recording"]}
+{"variant": "absent", "input": "؟ثبت‌نام کلاس گیتار", "expected": []}
+{"variant": "absent", "input": "?رسید خرید گوشی موبایل", "expected": []}
+{"variant": "absent", "input": "؟رزرو هتل رشت", "expected": []}
+{"variant": "absent", "input": "؟شمارهٔ پیگیری سفارش کفش", "expected": []}
+{"variant": "absent", "input": "?آزمایش خون", "expected": []}
+{"variant": "absent", "input": "/search دامپزشکی", "expected": []}

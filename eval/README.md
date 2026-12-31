@@ -93,6 +93,34 @@ With the evaluation dependencies already installed, the lightweight check is:
 uv run --offline --no-sync python eval/run_eval.py --embedder none --embedder hash
 ```
 
+## Pilot notebook replay
+
+The CI test job publishes `pilot-replay`, separate from the frozen v2 benchmark.
+[One synthetic notebook](pilot/notes.jsonl) and its [expected matches](pilot/searches.jsonl)
+come from the same author. This is a scripted exercise, not feedback from people.
+The same chat is replayed through the Telegram webhook and the Bale poll using
+simulated messenger I/O. The pilot runs with PostgreSQL, Redis and keyword search.
+The burst limiter sees 30 seconds between actions. Reminder delivery uses an
+explicit future time, not a wall-clock wait. This does not measure latency or uptime.
+
+Use the item numbers visible in the bot replies, not an internal top ten. Both
+routes must show the same ordering; count the notebook once. For a single target,
+report first-place and top-five hits out of all single-target queries. MRR@5 is
+the mean reciprocal rank as an exact fraction, with zero for misses. For multiple
+targets, count replies containing all of them. For absent targets, count empty
+replies. These last two groups never enter the single-target denominator. Keep
+all results, including misses, in the JSON; scores do not gate the build.
+
+To reproduce, use **disposable** PostgreSQL (pgvector) and Redis services. The
+integration fixtures reset both stores. Set `GANJEH_TEST_DATABASE_URL` and
+`GANJEH_TEST_REDIS_URL` to those test services only. With the locked development
+dependencies installed, run from the repository root:
+
+```sh
+GANJEH_REPLAY_REPORT=eval/results/pilot-replay.local.json \
+  uv run --offline --no-sync pytest tests/integration/test_pilot_replay.py
+```
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note
