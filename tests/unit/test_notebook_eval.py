@@ -36,6 +36,23 @@ def test_notebooks_have_separate_targets_and_questions() -> None:
             assert len(counts) == 6 and set(counts.values()) == {size // 6}
 
 
+def test_contrast_queries_use_separate_notes_and_include_near_misses():
+    hashes = {}
+    docs, prompts = load("contrasts", hashes)
+    assert len(docs) == 24
+    assert Counter(row["variant"] for row in prompts) == {
+        "paraphrase": 24,
+        "control": 24,
+        "absent": 24,
+    }
+    assert set(hashes) == {"notebooks/contrasts.jsonl"}
+    queries = {search_text(row["input"]) for row in prompts}
+    for split in ("dev", "test", "pilot"):
+        original, cases = load(split, {})
+        assert set(docs.values()).isdisjoint(original.values())
+        assert queries.isdisjoint(search_text(case["input"]) for case in cases)
+
+
 def test_floor_is_strict_and_only_applies_without_a_keyword_match() -> None:
     vector_only = Result("absent", [], [], ["a"], ["a"], 0.41)
     lexical = Result("absent", [], ["b"], ["a"], ["a", "b"], 0.1)
