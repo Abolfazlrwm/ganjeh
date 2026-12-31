@@ -36,6 +36,40 @@ def test_notebooks_have_separate_targets_and_questions() -> None:
             assert len(counts) == 6 and set(counts.values()) == {size // 6}
 
 
+def test_contrast_queries_use_separate_notes_and_include_near_misses():
+    hashes = {}
+    docs, prompts = load("contrasts", hashes)
+    assert len(docs) == 24
+    assert Counter(row["variant"] for row in prompts) == {
+        "paraphrase": 24,
+        "control": 24,
+        "absent": 24,
+    }
+    assert set(hashes) == {"notebooks/contrasts.jsonl"}
+    queries = {search_text(row["input"]) for row in prompts}
+    for split in ("dev", "test", "pilot"):
+        original, cases = load(split, {})
+        assert set(docs.values()).isdisjoint(original.values())
+        assert queries.isdisjoint(search_text(case["input"]) for case in cases)
+
+
+def test_pilot_replay_does_not_retune_the_deployed_cutoff(monkeypatch, tmp_path):
+    from eval import compare_notebooks
+    from ganjeh_core.providers.embeddings import HashEmbedding
+    from ganjeh_worker.pilot_search import FALLBACK_FLOOR
+
+    monkeypatch.setattr(compare_notebooks, "choose_floor", lambda _: 0.99)
+    path = tmp_path / "rankings.json"
+    report = compare_notebooks.notebook_report(HashEmbedding(8), 5.0, 0.03, path, on_demand=True)
+    assert report["development_floor"] == 0.99
+    assert report["fallback_floor"] == FALLBACK_FLOOR
+    rows = [Result(**raw) for raw in json.loads(path.read_bytes())["dev"]]
+    assert report["dev"]["guarded"] == metrics(rows, "hybrid", FALLBACK_FLOOR)
+    for row in rows:
+        assert row.neighbors and row.neighbors[0] == row.best_cosine
+        assert row.neighbors == sorted(row.neighbors, reverse=True)
+
+
 def test_floor_is_strict_and_only_applies_without_a_keyword_match() -> None:
     vector_only = Result("absent", [], [], ["a"], ["a"], 0.41)
     lexical = Result("absent", [], ["b"], ["a"], ["a", "b"], 0.1)

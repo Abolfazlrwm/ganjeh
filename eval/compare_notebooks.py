@@ -16,7 +16,7 @@ from typing import TYPE_CHECKING
 
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import MemoryIndex
-from ganjeh_core.search.scoring import ChunkHit, rrf_fuse
+from ganjeh_core.search.scoring import ChunkHit, collapse_to_items, rrf_fuse, within_margin
 from ganjeh_core.text import normalize
 
 if TYPE_CHECKING:
@@ -33,6 +33,7 @@ class Result:
     vector: list[str]
     hybrid: list[str]
     best_cosine: float
+    neighbors: list[float] | None = None
 
     def withhold(self, floor: float | None) -> bool:
         return (
@@ -129,9 +130,23 @@ def load(split: str, hashes: dict[str, str]) -> tuple[dict[str, str], list[dict]
         raw = (HERE / relative).read_bytes()
         hashes[relative] = hashlib.sha256(raw).hexdigest()
         rows = [json.loads(line) for line in raw.splitlines()]
-        return [row for row in rows if row.get("split", "pilot") == split]
+        if split in ("pilot", "contrasts"):
+            return rows
+        return [row for row in rows if row["split"] == split]
 
-    notes, searches = read("notes"), read("searches")
+    if split == "contrasts":
+        notes = read("contrasts")
+        searches = [
+            {
+                "input": row[kind],
+                "variant": kind,
+                "expected": [] if kind == "absent" else [row["id"]],
+            }
+            for row in notes
+            for kind in ("paraphrase", "control", "absent")
+        ]
+    else:
+        notes, searches = read("notes"), read("searches")
     docs = {row["id"]: normalize(row["text"]) for row in notes}
     assert len(docs) == len(notes) == len(set(docs.values()))
     assert len(searches) == len({search_text(row["input"]) for row in searches})
@@ -172,12 +187,14 @@ def replay(
         ):
             raise ValueError("Notebook exceeds the pilot archive budget")
 
-    def vectors(prompt: str) -> list[ChunkHit]:
+    def vectors(prompt: str) -> tuple[list[ChunkHit], list[float] | None]:
         if on_demand is None:
-            return index.vector(prompt)
+            return index.vector(prompt), None
         if len(prompt) > pilot_search.MAX_QUERY:
             raise ValueError("Query exceeds the pilot budget")
-        return pilot_search.rank(on_demand, prompt, passages, 50, index.vector_margin)
+        raw = pilot_search.rank(on_demand, prompt, passages, 50, None)
+        scores = [hit.score for hit in collapse_to_items(raw)[:10]]
+        return within_margin(raw, index.vector_margin), scores
 
     warmup = search_text(searches[0]["input"])
     index.keyword(warmup)
@@ -193,12 +210,12 @@ def replay(
         start = perf_counter_ns()
         keyword = index.keyword(prompt)
         lookup = is_lookup(prompt)
-        vector = [] if lookup else vectors(prompt)
+        vector, neighbors = ([], None) if lookup else vectors(prompt)
         hybrid = ranked(keyword, vector)
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
             # Vector-only is a separate control, outside the timed hybrid lookup.
-            vector = vectors(prompt)
+            vector, neighbors = vectors(prompt)
         if not vector or not math.isfinite(vector[0].score):
             raise ValueError("Expected a finite nearest-neighbor score")
         rows.append(
@@ -209,6 +226,7 @@ def replay(
                 ranked([], vector),
                 hybrid,
                 vector[0].score,
+                neighbors,
             )
         )
     return rows, {
@@ -228,7 +246,11 @@ def notebook_report(
 ) -> dict:
     hashes: dict[str, str] = {}
     rankings, summary = {}, {}
-    floor = None
+    floor = development_floor = None
+    if on_demand:
+        from ganjeh_worker.pilot_search import FALLBACK_FLOOR  # noqa: PLC0415
+
+        floor = FALLBACK_FLOOR
     for split in ("dev", "test", "pilot"):
         docs, searches = load(split, hashes)
         index = MemoryIndex(
@@ -236,8 +258,12 @@ def notebook_report(
         )
         rows, timings = replay(index, docs, searches, on_demand=provider if on_demand else None)
         if split == "dev":
-            floor = choose_floor(rows)
-        rankings[split] = [asdict(row) for row in rows]
+            development_floor = choose_floor(rows)
+            if not on_demand:
+                floor = development_floor
+        rankings[split] = [
+            {key: value for key, value in asdict(row).items() if value is not None} for row in rows
+        ]
         summary[split] = {
             "documents": len(docs),
             "queries": len(rows),
@@ -258,5 +284,6 @@ def notebook_report(
         "configured_weight": weight,
         "vector_margin": margin,
         "fallback_floor": floor,
+        "development_floor": development_floor,
         **summary,
     }

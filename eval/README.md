@@ -250,8 +250,33 @@ starts and messenger latency. See the [ordered lists](results/notebooks/pilot-e5
 
 Dispatch **Compare retrieval models** with `suite=notebooks` and
 `model=pilot-e5-small`. The measured run checked both simulated messenger
-routes before filtering. The workflow now checks the filtered lists against
-both routes as well as the development cutoff. No live chats are involved.
+routes before filtering. The workflow checks each reply against the deployed
+cutoff, not a new recommendation. It recomputes `development_floor` from the
+new development scores and checks `fallback_floor` against the original
+report and the running bot. A new recommendation does not retune the bot.
+Only use artifacts from a successful run for published results. A diagnostic
+artifact can survive a failed route check. No live chats are involved.
+
+### Screening uncertain matches
+
+Measure the separation between the nearest note and the next distinct notes
+before applying the vector margin. Two chunks from one item must not count as
+two competing answers. A high cosine alone is not evidence that the archive
+contains an answer.
+
+Use development only to choose a cutoff. Compare against the shipped qint8
+hybrid with the 0.82 vector-only floor. Protect exact references. Require at
+least 90% of its correct paraphrase hits and 97% of its control hits on the
+first reply. Among eligible rules prefer more correctly empty replies, then
+more retained hits. Do not count a result behind a button as a first-reply
+hit. Report that second action separately, not as a user click rate.
+
+The old test notebook has already been inspected. Freeze a separate
+[contrast notebook](notebooks/contrasts.jsonl) before choosing the rule. It
+pairs each of 24 synthetic notes with a paraphrase, a direct lookup and a
+query about a missing subject, often with overlapping vocabulary. Keep every
+row and report this one-author diagnostic separately. It does not establish
+how often real users ask unanswerable questions.
 
 ## Next independent set
 

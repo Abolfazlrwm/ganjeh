@@ -173,6 +173,7 @@ def main() -> None:
             "model": pilot_search.MODEL,
             "model_revision": pilot_search.REVISION,
             "graph_sha256": digest,
+            "architecture": platform.machine(),
             "model_load_seconds": time.perf_counter() - start,
             "fastembed": version("fastembed"),
             "onnxruntime": version("onnxruntime"),
@@ -180,6 +181,11 @@ def main() -> None:
             "batch_size": provider.batch_size,
             "measurement": "Re-embed all passages per search. No storage or network latency.",
         }
+        if platform.system() == "Linux":
+            for line in Path("/proc/cpuinfo").read_text().splitlines():
+                if line.startswith("model name"):
+                    metadata["cpu"] = line.partition(":")[2].strip()
+                    break
     else:
         provider = (
             pinned_provider(args.embedder.removeprefix("local:"), args.revision)

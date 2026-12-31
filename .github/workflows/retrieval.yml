@@ -128,6 +128,7 @@ jobs:
       - run: uv sync --all-packages --group eval --group dev --extra local-embeddings
       - run: uv run --no-sync python -m deploy.vercel.prepare_model
       - name: Time full on-demand searches on CPU
+        id: scores
         run: uv run --no-sync python eval/tune_fusion.py --embedder pilot --suite notebooks --out report.json
       - name: Match the visible replies from both bot routes
         env:
@@ -137,12 +138,17 @@ jobs:
           uv run --no-sync python - <<'PY'
           import json
           from pathlib import Path
-          from eval.compare_notebooks import Result
+          from eval.compare_notebooks import Result, choose_floor
 
           replay = json.loads(Path("replay.json").read_text())
           report = json.loads(Path("report.json").read_text())
-          assert replay["fallback_floor"] == report["fallback_floor"]
-          expected = json.loads(Path("report.rankings.json").read_text())["pilot"]
+          frozen = json.loads(Path("eval/results/notebooks/pilot-e5-small-qint8.json").read_text())
+          assert replay["fallback_floor"] == report["fallback_floor"] == frozen["fallback_floor"]
+          rankings = json.loads(Path("report.rankings.json").read_text())
+          suggested = choose_floor([Result(**row) for row in rankings["dev"]])
+          assert suggested == report["development_floor"]
+          print("Development cutoff:", suggested, "deployed cutoff:", report["fallback_floor"])
+          expected = rankings["pilot"]
           assert replay["on_demand_vectors"] and replay["deleted"]
           assert set(replay["matching_routes"]) == {"telegram", "bale"}
           for row, ranking in zip(replay["searches"], expected, strict=True):
@@ -152,6 +158,7 @@ jobs:
               assert row["shown"] == shown, row["input"]
           PY
       - uses: actions/upload-artifact@v6
+        if: ${{ !cancelled() && steps.scores.outcome == 'success' }}
         with:
           name: retrieval-pilot-e5-small
           path: report*.json
