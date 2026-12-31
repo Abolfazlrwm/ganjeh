@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import Mock
 
 from sqlalchemy import select
@@ -9,11 +10,15 @@ from ganjeh_core.db.models import Chunk
 from ganjeh_core.db.session import transaction
 from ganjeh_core.search.pg import PgSearch
 from ganjeh_worker import pilot_search
+from ganjeh_worker.handlers import search_reply
 
 
 async def test_semantic_search_reads_only_the_current_archive(sessions, store, monkeypatch):
     plain = PgSearch(None)
-    search = pilot_search.PilotSearch.from_settings(Settings(embedding_provider="none"), None)
+    settings = Settings(
+        embedding_provider="none", hybrid_fallback_min_cosine=pilot_search.FALLBACK_FLOOR
+    )
+    search = pilot_search.PilotSearch.from_settings(settings, None)
     recipe = "خرید آرد برای کیک"
     ticket = "پرواز تهران به شیراز با شماره ۴۸۲۱"
     query = "بلیط هواپیما"
@@ -58,6 +63,16 @@ async def test_semantic_search_reads_only_the_current_archive(sessions, store, m
                 assert (await search.search(db, owner, "شیراز"))[0].item_id == last
         model.embed_documents.assert_called_once()
 
+    worker = SimpleNamespace(store=store, sessions=sessions, search=search)
+    assert (await search_reply(worker, owner, query)).startswith(
+        "پیشنهادهای نزدیک به «بلیط هواپیما»"
+    )
+    assert (await search_reply(worker, owner, "۴۸۲۱")).startswith("نتایج")
+    model.embed_query.return_value = [1.0, 1.0]
+    assert (await search_reply(worker, owner, query)).startswith("چیزی پیدا نکردم")
+    assert (await search_reply(worker, owner, "آرد")).startswith("نتایج")
+
+    async with transaction(sessions) as db:
         assert await store.delete_item(db, owner, last)
         found = await search.search(db, owner, "آرد")
         assert [h.item_id for h in found] == [first]

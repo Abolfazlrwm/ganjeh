@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import json
 import os
 import threading
+from pathlib import Path
 from unittest.mock import AsyncMock, Mock
 
 import httpx
@@ -15,6 +17,18 @@ from ganjeh_core.search.memory import MemoryIndex
 from ganjeh_worker import pilot_search as search
 
 SAMPLE = [search.Passage(7, 2, "قطار رشت"), search.Passage(9, 3, "رمز وای فای کافه")]
+
+
+def test_bundle_and_cutoff_match_the_measured_graph():
+    folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
+    report = json.loads((folder / "pilot-e5-small-qint8.json").read_bytes())
+    (graph,) = [
+        digest for name, (_, digest) in prepare_model.FILES.items() if name.endswith(".onnx")
+    ]
+    assert report["graph_sha256"] == graph
+    assert report["model_revision"] == search.REVISION
+    assert report["model"] == search.MODEL
+    assert report["fallback_floor"] == search.FALLBACK_FLOOR
 
 
 def test_on_demand_ranking_matches_the_index_and_keeps_chunk_ids() -> None:

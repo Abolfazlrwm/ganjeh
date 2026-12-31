@@ -134,17 +134,22 @@ jobs:
           GANJEH_REPLAY_REPORT: replay.json
         run: |
           uv run --no-sync pytest -q tests/integration/test_pilot_replay.py
-          python - <<'PY'
+          uv run --no-sync python - <<'PY'
           import json
           from pathlib import Path
+          from eval.compare_notebooks import Result
 
           replay = json.loads(Path("replay.json").read_text())
+          report = json.loads(Path("report.json").read_text())
+          assert replay["fallback_floor"] == report["fallback_floor"]
           expected = json.loads(Path("report.rankings.json").read_text())["pilot"]
           assert replay["on_demand_vectors"] and replay["deleted"]
           assert set(replay["matching_routes"]) == {"telegram", "bale"}
           for row, ranking in zip(replay["searches"], expected, strict=True):
-              assert row["expected"] == ranking["expected"]
-              assert row["shown"] == ranking["hybrid"], row["input"]
+              case = Result(**ranking)
+              assert row["expected"] == case.expected
+              shown = [] if case.withhold(replay["fallback_floor"]) else case.hybrid
+              assert row["shown"] == shown, row["input"]
           PY
       - uses: actions/upload-artifact@v6
         with:

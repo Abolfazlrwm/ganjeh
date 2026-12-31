@@ -26,6 +26,8 @@ from ganjeh_core.text import term_frequencies
 MODEL = "intfloat/multilingual-e5-small"
 REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 BUNDLE = Path(__file__).resolve().with_name("e5")
+# Selected on the development notebook for this quantized graph, not E5 base.
+FALLBACK_FLOOR = 0.82
 MAX_CHUNKS = 96
 MAX_CHARS = 8192
 MAX_QUERY = 512

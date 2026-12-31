@@ -15,10 +15,32 @@ deletion boundaries](../../SECURITY.md) before inviting anyone.
   A QStash schedule sends an empty POST every two minutes, with no retries. A
   Vercel schedule also runs every 15 minutes with platform jitter. These are
   targets, not time guarantees. Don't rely on this pilot for urgent reminders.
-- Keyword search includes Persian normalization and Finglish. There is no model
-  download, remote LLM, transcription, OCR, or paired client access. Links can
-  contact external sites. Daily budgets per account are 50 saves, 5 link fetches
-  and 20 `/ask` requests. The download limit is 5 MiB.
+- Search works without a model. The optional E5 build below adds semantic
+  matches to the Persian and Finglish keyword search. Neither build enables
+  a remote LLM, transcription, OCR or paired clients. Links can contact
+  external sites. Per account, the daily limits are 50 saves, 5 link fetches
+  and 20 `/ask` requests. The file limit is 5 MiB.
+
+## What changes with E5
+
+The builder fetches a pinned quantized E5 Small graph and tokenizer from
+Hugging Face, checks each file and ranks two synthetic notes offline. The
+function keeps only the model warm. For each eligible query it reads that
+account's encrypted chunks, decrypts them in memory and embeds them again.
+It neither calls an embedding service nor writes vectors to storage. Existing
+notes need no reindex. This is still server-side processing, not end-to-end
+encryption.
+
+Bare identifiers bypass the model. Tagged and date-filtered searches, queries
+longer than 512 characters, and archives over 96 chunks or 8,192 characters of
+indexed text use BM25 alone. The limit applies to the whole archive, never a
+sample. A busy model, an inference error or a six-second deadline also leaves
+keyword results intact. Timing out does not stop an active CPU call.
+
+When BM25 finds nothing, a best cosine below 0.82 suppresses the suggestions.
+This cutoff belongs only to the [tested graph](../../eval/README.md#on-demand-pilot).
+It misses some typos and still returns unrelated notes. A list made entirely
+of vector hits is labeled as suggestions, not an exact match.
 
 ## Provision
 
@@ -51,13 +73,31 @@ stage=$(mktemp -d)
 for package in core bot worker; do
   git archive "HEAD:$package/src" | tar -x -C "$stage"
 done
-cp deploy/vercel/app.py deploy/vercel/vercel.json "$stage/"
+cp deploy/vercel/app.py deploy/vercel/prepare_model.py deploy/vercel/vercel.json "$stage/"
 printf '3.12\n' > "$stage/.python-version"
-uv export --frozen --package ganjeh-worker --no-dev --no-emit-workspace \
+uv export --offline --frozen --package ganjeh-worker --no-dev --no-emit-workspace \
+  --output-file "$stage/requirements.txt"
+```
+
+For keyword search, deploy this directory without a model build flag. For
+semantic search, replace the dependency list and try a protected preview first:
+
+```sh
+uv export --offline --frozen --package ganjeh-worker --package ganjeh-core \
+  --extra local-embeddings --no-dev --no-emit-workspace \
   --output-file "$stage/requirements.txt"
 cd "$stage"
-vercel deploy --project "$PILOT_PROJECT" --prod
+vercel deploy --project "$PILOT_PROJECT" --build-env GANJEH_PILOT_MODEL=e5-small-qint8 \
+  --env GANJEH_PILOT_PROBE=1
+vercel curl /healthz --deployment "$PREVIEW_URL"
 ```
+
+Set `PREVIEW_URL` to the URL from the preceding deployment. Only a preview
+started with the probe flag reports `model: ready` after ranking synthetic
+notes at startup. Do not pass production credentials to a preview. Deploy the
+same staged files with `--prod` and the same build flag, without the probe
+flag. To remove the model, deploy the keyword build from a fresh stage.
+Neither switch needs a database migration.
 
 On first deployment and after a configuration or schema change, POST to
 `/internal/activate` on the stable project `.vercel.app` domain using
@@ -73,7 +113,10 @@ The deployment-specific hostname and preview environments cannot process updates
 `/internal/status` with the control header on the same stable domain. A 503 can
 indicate that activation is needed. `recent_tick` means this configuration
 finished a scheduled or manual poll in the past six minutes. A busy worker yields
-202 and does not reset that timer. Neither status proves a user received a reply.
+202 and does not reset that timer. On the model build, `semantic` reports
+whether the function ranked the synthetic travel note first, without opening
+any user archive. It can be false while the model is busy. None of these
+checks proves a user received a reply.
 
 Check a synthetic save and search separately on each platform. Confirm a note
 is still searchable after a redeploy and absent from the other account. Then

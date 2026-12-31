@@ -236,6 +236,7 @@ async def test_pilot_replay(w, database_url, monkeypatch):
         "notes": len(notes),
         "embedding_provider": config.embedding_provider,
         "on_demand_vectors": pilot_search.bundled(),
+        "fallback_floor": config.hybrid_fallback_min_cosine,
         "matching_routes": list(rankings),
         "scores": scores(rows),
         "searches": rows,

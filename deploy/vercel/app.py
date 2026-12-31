@@ -26,8 +26,10 @@ from ganjeh_worker.pilot import accept, drain
 
 
 @asynccontextmanager
-async def lifespan(_: FastAPI) -> AsyncIterator[None]:
+async def lifespan(host: FastAPI) -> AsyncIterator[None]:
     setup_logging("WARNING")
+    if os.getenv("VERCEL_ENV") == "preview" and os.getenv("GANJEH_PILOT_PROBE") == "1":
+        host.state.model_ready = pilot_search.bundled() and await pilot_search.probe()
     yield
 
 
@@ -78,6 +80,7 @@ def settings() -> Settings:
         database_url=db.render_as_string(hide_password=False),
         redis_url=redis_url,
         embedding_provider="none",
+        hybrid_fallback_min_cosine=pilot_search.FALLBACK_FLOOR if pilot_search.bundled() else None,
         llm_provider="none",
         client_access=False,
         web_access=False,
@@ -165,8 +168,9 @@ async def schedule(url: str) -> None:
 
 @app.get("/healthz")
 async def health() -> dict[str, str]:
-    if os.getenv("VERCEL_ENV") == "preview" and pilot_search.bundled():
-        return {"service": "ganjeh", "model": "bundled"}
+    if os.getenv("VERCEL_ENV") == "preview" and os.getenv("GANJEH_PILOT_PROBE") == "1":
+        ready = getattr(app.state, "model_ready", False)
+        return {"service": "ganjeh", "model": "ready" if ready else "unavailable"}
     return {"service": "ganjeh"}
 
 
