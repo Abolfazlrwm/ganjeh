@@ -16,10 +16,12 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ganjeh_core.db.models import Chunk
 from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
+from ganjeh_core.search.confidence import Separation
 from ganjeh_core.search.finglish import respell_for_vectors, respelling_terms
+from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import rank_vectors
 from ganjeh_core.search.pg import PgSearch
-from ganjeh_core.search.scoring import ChunkHit
+from ganjeh_core.search.scoring import ChunkHit, SearchPage, rrf_fuse, within_margin
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import term_frequencies
 
@@ -28,6 +30,7 @@ REVISION = "614241f622f53c4eeff9890bdc4f31cfecc418b3"
 BUNDLE = Path(__file__).resolve().with_name("e5")
 # Selected on the development notebook for this quantized graph, not E5 base.
 FALLBACK_FLOOR = 0.82
+RULE = Separation(neighbors=10, minimum_gap=0.018)
 MAX_CHUNKS = 96
 MAX_CHARS = 8192
 MAX_QUERY = 512
@@ -105,7 +108,50 @@ async def probe() -> bool:
     return bool(hits and hits[0].item_id == 2)
 
 
+def select_page(
+    query: str,
+    keyword: list[ChunkHit],
+    raw: list[ChunkHit],
+    passages: list[Passage],
+    *,
+    limit: int,
+    weight: float,
+    margin: float | None,
+    floor: float | None,
+) -> SearchPage:
+    vector = within_margin(raw[:50], margin)
+    hits = rrf_fuse(keyword, vector, limit=limit, vector_weight=weight)
+    if RULE.uncertain(query, keyword, raw, [p.text for p in passages], fallback_floor=floor):
+        return SearchPage([], suggestions=hits)
+    return SearchPage(hits)
+
+
 class PilotSearch(PgSearch):
+    async def search_page(
+        self,
+        session: AsyncSession,
+        ctx: UserContext,
+        query: str,
+        *,
+        limit: int = 10,
+        tag: str | None = None,
+        day: date | None = None,
+    ) -> SearchPage:
+        if is_lookup(query):
+            return await super().search_page(session, ctx, query, limit=limit, tag=tag, day=day)
+        keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
+        passages, raw = await self._scan(session, ctx, query, limit=MAX_CHUNKS, tag=tag, day=day)
+        return select_page(
+            query,
+            keyword,
+            raw,
+            passages,
+            limit=limit,
+            weight=self.vector_weight,
+            margin=self.vector_margin,
+            floor=self.fallback_min_cosine,
+        )
+
     async def vector(
         self,
         session: AsyncSession,
@@ -116,8 +162,21 @@ class PilotSearch(PgSearch):
         tag: str | None = None,
         day: date | None = None,
     ) -> list[ChunkHit]:
+        _, raw = await self._scan(session, ctx, query, limit=limit, tag=tag, day=day)
+        return within_margin(raw, self.vector_margin)
+
+    async def _scan(
+        self,
+        session: AsyncSession,
+        ctx: UserContext,
+        query: str,
+        *,
+        limit: int,
+        tag: str | None,
+        day: date | None,
+    ) -> tuple[list[Passage], list[ChunkHit]]:
         if tag or day or limit <= 0 or not query.strip() or len(query) > MAX_QUERY:
-            return []
+            return [], []
         rows = (
             await session.execute(
                 select(Chunk.id, Chunk.item_id, Chunk.text_ct)
@@ -128,11 +187,11 @@ class PilotSearch(PgSearch):
         ).all()
         # A prefix of an archive would systematically favor older notes.
         if not rows or len(rows) > MAX_CHUNKS:
-            return []
+            return [], []
         passages = [
             Passage(row.id, row.item_id, ctx.cipher.decrypt(row.text_ct, "chunk.text"))
             for row in rows
         ]
         if sum(len(p.text) for p in passages) > MAX_CHARS:
-            return []
-        return await nearest(query, passages, limit, self.vector_margin)
+            return [], []
+        return passages, await nearest(query, passages, limit, None)

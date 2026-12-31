@@ -20,6 +20,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections import Counter
+from collections.abc import Iterator
 from typing import Final
 
 ZWNJ: Final = "\u200c"
@@ -149,12 +150,16 @@ def _expand(raw: str) -> list[str]:
     return out
 
 
+def token_groups(text: str) -> Iterator[list[str]]:
+    """Yield the alternative index terms for each non-stopword."""
+    for match in _TOKEN.finditer(fold(text)):
+        if terms := _expand(match.group(0)):
+            yield terms
+
+
 def tokenize(text: str) -> list[str]:
     """Search terms of ``text`` in order (with repetitions, for term frequency)."""
-    terms: list[str] = []
-    for match in _TOKEN.finditer(fold(text)):
-        terms.extend(_expand(match.group(0)))
-    return terms
+    return [term for group in token_groups(text) for term in group]
 
 
 def term_frequencies(text: str) -> Counter[str]:

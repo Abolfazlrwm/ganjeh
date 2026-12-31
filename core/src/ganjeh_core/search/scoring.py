@@ -10,7 +10,7 @@ from __future__ import annotations
 import math
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import Final
 
 K1: Final = 1.2
@@ -42,6 +42,12 @@ class SearchHit:
     chunk_id: int  # best-matching chunk (for snippets and citations)
     score: float  # RRF weight
     match: str  # "keyword", "vector" or "both"
+
+
+@dataclass(frozen=True)
+class SearchPage:
+    hits: list[SearchHit]
+    suggestions: list[SearchHit] = field(default_factory=list)
 
 
 def within_margin(hits: Sequence[ChunkHit], margin: float | None) -> list[ChunkHit]:

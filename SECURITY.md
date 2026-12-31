@@ -18,6 +18,11 @@ up separately from database snapshots.
 - Redis holds encrypted job payloads, delivery and quota state, button state and
   expiring digests of the random parts of client grants. Do not expose Redis or
   PostgreSQL to the public internet. Restrict administrative access to backups.
+- The hosted pilot's suggestion button contains a random handle. For five minutes
+  at most, its account-scoped Redis entry holds encrypted item and chunk IDs,
+  not the query, excerpts or embeddings. Opening it consumes the entry and
+  reads only passages still present in that account. Redis backups can outlive
+  the timer. The normal encrypted message queue is separate.
 - Accounts on different messengers are separate. Only private bot chats are
   processed. The messenger still receives messages, bot replies and exports.
 

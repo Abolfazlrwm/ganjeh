@@ -1,0 +1,94 @@
+from __future__ import annotations
+
+from unittest.mock import AsyncMock, Mock
+
+import pytest
+from redis.exceptions import RedisError
+from sqlalchemy import select
+
+from ganjeh_core.answer import NOT_FOUND
+from ganjeh_core.db.models import User
+from ganjeh_worker import pilot_search
+from ganjeh_worker.search_replies import EXPIRED, NEARBY, UNCERTAIN
+from tests.integration import test_pilot
+from tests.integration.test_pilot_replay import saved_id, visible_ids
+from tests.integration.test_worker_flows import msg, say
+
+w = test_pilot.w
+
+
+@pytest.fixture
+def uncertain(w, monkeypatch):
+    settings = w.settings.model_copy(
+        update={"hybrid_fallback_min_cosine": pilot_search.FALLBACK_FLOOR}
+    )
+    w.search = pilot_search.PilotSearch.from_settings(settings, None)
+    model = Mock()
+    model.embed_documents.side_effect = lambda texts: [[1.0, 0.0] for _ in texts]
+    model.embed_query.return_value = [0.0, 1.0]
+    monkeypatch.setattr(pilot_search, "model", lambda: model)
+    return model
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+async def test_nearby_rechecks_the_archive_and_consumes_only_the_owners_button(
+    w, uncertain, platform
+):
+    query = "پرواز فردا"
+    saved = ["ساعت تحویل چاپخانه", "وسایل کوهنوردی"]
+    first, second = [saved_id(await say(w, msg(body, platform))) for body in saved]
+    no_answer = await say(w, msg(f"/ask {query}", platform))
+    assert no_answer.startswith(NOT_FOUND) and "/search" in no_answer
+    assert await say(w, msg(f"؟{query}", platform)) == UNCERTAIN
+    label, data = w.adapters[platform].keyboards[-1][0][0]
+    assert label == NEARBY and data.startswith("near:") and len(data.encode()) <= 64
+    assert query not in data
+    async with w.sessions() as db:
+        owner = await db.scalar(select(User.id).where(User.platform == platform))
+    key = f"ganjeh:near:{owner}:{data.split(':')[1]}"
+    assert 0 < await w.redis.ttl(key) <= 300
+    payload = await w.redis.get(key)
+    assert payload and all(value.encode() not in payload for value in [query, *saved])
+
+    async def click(service=platform, account=100):
+        return await say(
+            w, msg(platform=service, user=account, callback_id="click", callback_data=data)
+        )
+
+    calls = uncertain.embed_documents.call_count
+    assert await click(account=101) == EXPIRED
+    assert await click("bale" if platform == "telegram" else "telegram") == EXPIRED
+    assert await say(w, msg(f"/delete {first}", platform)) == "حذف شد."
+    expanded = await click()
+    assert visible_ids(expanded) == [second]
+    assert saved[1] in expanded and saved[0] not in expanded
+    assert uncertain.embed_documents.call_count == calls
+    assert await click() == EXPIRED
+    assert not await w.redis.exists(key)
+
+
+async def test_no_suggestion_after_deletion_or_expiry(w, uncertain):
+    item = saved_id(await say(w, msg("لوازم سفر با قطار")))
+    assert (await say(w, msg("؟۰۰۵۹"))).startswith("چیزی پیدا نکردم")
+    assert not w.adapters["telegram"].keyboards
+    uncertain.embed_query.assert_not_called()
+    assert await say(w, msg("/search کلید")) == UNCERTAIN
+    data = w.adapters["telegram"].keyboards[-1][0][0][1]
+    assert await say(w, msg(f"/delete {item}")) == "حذف شد."
+    assert await say(w, msg(callback_id="removed", callback_data=data)) == EXPIRED
+    assert await say(w, msg(callback_id="expired", callback_data="near:" + "a" * 16)) == EXPIRED
+    assert await say(w, msg(callback_id="invalid", callback_data="near:bad")) == EXPIRED
+
+
+async def test_missing_button_storage_does_not_disclose_uncertain_results(
+    w, uncertain, monkeypatch
+):
+    note = "بلیت سفر"
+    await say(w, msg(note))
+    monkeypatch.setattr(w.redis, "set", AsyncMock(side_effect=RedisError))
+    reply = await say(w, msg("؟قبض آب"))
+    assert "دوباره جست‌وجو کن" in reply and note not in reply
+    assert not w.adapters["telegram"].keyboards
+    monkeypatch.setattr(w.redis, "getdel", AsyncMock(return_value="unexpected text"))
+    invalid = msg(callback_id="invalid", callback_data="near:" + "b" * 16)
+    assert await say(w, invalid) == EXPIRED

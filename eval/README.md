@@ -278,6 +278,57 @@ query about a missing subject, often with overlapping vocabulary. Keep every
 row and report this one-author diagnostic separately. It does not establish
 how often real users ask unanswerable questions.
 
+The pilot rule was chosen using development scores only. Compare the top
+cosine with rank 2, 3, 5 or 10 among distinct items, or with the mean of the
+intervening competitors through that rank. Sweep minimum gaps from 0 to
+0.030 in increments of 0.001. Protect verified references and a passage
+covering all meaningful query words. Try that rule with and without protecting
+a shared top item from BM25 and the vector search. Break remaining ties by
+smaller neighborhood and lower cutoff.
+
+The selected rule protects agreement. Compare the first item with the tenth,
+or the last available if fewer than ten distinct items compete. A gap below
+0.018 defers the list. With just one item there is no separation estimate;
+keep the existing floor. The floor still applies when keywords miss. A
+bare reference never offers approximate matches. No vector signal means
+keyword search, including for filtered or oversized archives. The new
+contrast archive is for reporting only, not parameter selection.
+
+#### What the button changes
+
+[CPU replay](https://github.com/Abolfazlrwm/ganjeh/actions/runs/52966564922) · [Summary](results/notebooks/pilot-suggestions.json) · [Per-query lists](results/notebooks/pilot-suggestions.rankings.json)
+
+These are synthetic notebooks from one author. The comparisons use the same
+scores within one run. For absent queries, count how often an unrelated note
+appears immediately, **previous → new**. For answerable searches, count top-five
+hits **previous → new → if every button is opened**. The last number is not
+observed user behavior. Button counts cover all queries in each notebook.
+
+| Notebook | False immediate replies | Paraphrases | Controls | Buttons |
+|---|---:|---:|---:|---:|
+| Development | 20 → 14 of 24 | 37 → 37 → 37 of 48 | 47 → 47 → 47 of 48 | 14/120 |
+| Earlier test | 34 → 21 of 36 | 55 → 51 → 55 of 72 | 70 → 69 → 70 of 72 | 28/180 |
+| Earlier pilot | 5 → 5 of 6 | 4 → 4 → 4 of 6 | 29 → 29 → 30 of 30 | 2/46 |
+| New contrasts | 23 → 23 of 24 | 17 → 17 → 20 of 24 | 24 → 24 → 24 of 24 | 4/72 |
+
+On the earlier test, four paraphrases and one Finglish query needed an extra
+action. All 12 identifier lookups still ranked first. Opening every suggestion
+also exposes unrelated items on all 36 absent queries. The change defers
+uncertain results; it does not rerank the remaining ones.
+
+On the new contrasts, false immediate replies did not improve. For 10 absent
+queries the two methods picked the same wrong note. For 13 others the top
+note cleared the separation threshold despite being unrelated. A decisive
+ranking can still refer to the wrong subject.
+
+Run the pilot notebook workflow above to reproduce this comparison. `guarded`
+is the prior policy, `first_reply` excludes deferred lists, and `hybrid` is
+the list available after expansion. The earlier pilot and new contrasts also
+run through both bot routes with simulated messenger I/O, including the
+button presses. The earlier test and development measurements are in memory.
+The test p95 was 305.459727 ms on this runner, above the 250 ms target used
+for the indexed models. This is not a measurement of live chat latency.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

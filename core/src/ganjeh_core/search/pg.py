@@ -31,7 +31,15 @@ from ganjeh_core.search.finglish import (
     respelling_terms,
 )
 from ganjeh_core.search.identifiers import identifier, is_lookup
-from ganjeh_core.search.scoring import K1, B, ChunkHit, SearchHit, rrf_fuse, within_margin
+from ganjeh_core.search.scoring import (
+    K1,
+    B,
+    ChunkHit,
+    SearchHit,
+    SearchPage,
+    rrf_fuse,
+    within_margin,
+)
 from ganjeh_core.store import UserContext, day_window, normalize_tag
 from ganjeh_core.text import term_frequencies
 
@@ -225,6 +233,29 @@ class PgSearch:
         hits = [ChunkHit(int(r.id), int(r.item_id), 1.0 - float(r.distance)) for r in rows]
         return within_margin(hits, self.vector_margin)
 
+    async def search_page(
+        self,
+        session: AsyncSession,
+        ctx: UserContext,
+        query: str,
+        *,
+        limit: int = 10,
+        tag: str | None = None,
+        day: date | None = None,
+    ) -> SearchPage:
+        keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
+        vector = (
+            [] if is_lookup(query) else await self.vector(session, ctx, query, tag=tag, day=day)
+        )
+        hits = rrf_fuse(
+            keyword,
+            vector,
+            limit=limit,
+            vector_weight=self.vector_weight,
+            fallback_min_cosine=self.fallback_min_cosine,
+        )
+        return SearchPage(hits)
+
     async def search(
         self,
         session: AsyncSession,
@@ -236,19 +267,16 @@ class PgSearch:
         day: date | None = None,
         mode: str = "hybrid",
     ) -> list[SearchHit]:
-        keyword: list[ChunkHit] = []
-        vector: list[ChunkHit] = []
-        if mode in ("hybrid", "keyword"):
-            keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
-        if mode == "vector" or (mode == "hybrid" and not is_lookup(query)):
-            vector = await self.vector(session, ctx, query, tag=tag, day=day)
-        return rrf_fuse(
-            keyword,
-            vector,
-            limit=limit,
-            vector_weight=self.vector_weight,
-            fallback_min_cosine=self.fallback_min_cosine if mode == "hybrid" else None,
+        if mode == "hybrid":
+            page = await self.search_page(session, ctx, query, limit=limit, tag=tag, day=day)
+            return page.hits
+        keyword = (
+            await self.keyword(session, ctx, query, tag=tag, day=day) if mode == "keyword" else []
         )
+        vector = (
+            await self.vector(session, ctx, query, tag=tag, day=day) if mode == "vector" else []
+        )
+        return rrf_fuse(keyword, vector, limit=limit, vector_weight=self.vector_weight)
 
     async def chunk_texts(
         self, session: AsyncSession, ctx: UserContext, chunk_ids: list[int]
