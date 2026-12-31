@@ -35,7 +35,9 @@ async def _render(
     lines = [heading]
     for item_id, chunk_id in pairs:
         if item_id in items and chunk_id in chunks:
-            lines.append(replies.item_line(len(lines), items[item_id], chunks[chunk_id], reference))
+            lines.append(
+                replies.item_line(len(lines), items[item_id], chunks[chunk_id], reference=reference)
+            )
     return "\n\n".join(lines) if len(lines) > 1 else EXPIRED
 
 

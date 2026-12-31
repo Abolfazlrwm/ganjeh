@@ -37,10 +37,19 @@ indexed text use BM25 alone. The limit applies to the whole archive, never a
 sample. A busy model, an inference error or a six-second deadline also leaves
 keyword results intact. Timing out does not stop an active CPU call.
 
-When BM25 finds nothing, a best cosine below 0.82 suppresses the suggestions.
-This cutoff belongs only to the [tested graph](../../eval/README.md#on-demand-pilot).
-It misses some typos and still returns unrelated notes. A list made entirely
-of vector hits is labeled as suggestions, not an exact match.
+When BM25 finds nothing and the best cosine is below 0.82, the bot offers
+suggestions instead of printing notes. It also checks whether several notes
+score almost alike. Exact references, full word coverage in one passage and
+agreement on the leading note protect direct results. These rules belong to
+the [tested graph](../../eval/README.md#screening-uncertain-matches), not to
+other embedding models. They can still miss good matches or show unrelated
+ones. A list made entirely of vector hits is labeled as suggestions.
+
+For an uncertain search, `نمایش پیشنهادهای نزدیک` opens the list once within
+five minutes. The bot reads the referenced passages again, without a second
+embedding call. A deleted or replaced passage disappears from that list. An
+unmatched bare code never offers approximate results. `/ask` never uses a
+withheld list as sources. Try `/search` to inspect possible matches.
 
 ## Provision
 

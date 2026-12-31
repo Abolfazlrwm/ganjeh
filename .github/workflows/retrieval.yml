@@ -134,7 +134,8 @@ jobs:
         env:
           GANJEH_REPLAY_REPORT: replay.json
         run: |
-          uv run --no-sync pytest -q tests/integration/test_pilot_replay.py
+          uv run --no-sync pytest -q tests/integration/test_pilot_replay.py \
+            tests/integration/test_search_suggestions.py
           uv run --no-sync python - <<'PY'
           import json
           from pathlib import Path
