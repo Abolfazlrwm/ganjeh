@@ -20,6 +20,7 @@ from run_eval import BENCHMARK, DATA, build_embedder, dataset_hashes, load_jsonl
 
 from ganjeh_core.config import DEFAULT_VECTOR_MARGIN, DEFAULT_VECTOR_WEIGHT
 from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
+from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import MemoryIndex
 from ganjeh_core.search.scoring import ChunkHit, rrf_fuse
 
@@ -31,8 +32,11 @@ class Ranking:
     target: int
     keyword: list[ChunkHit]
     vector: list[ChunkHit]
+    lookup: bool
 
     def rank(self, weight: float, mode: str = "hybrid") -> int | None:
+        if self.lookup and mode == "hybrid":
+            mode = "keyword"
         hits = rrf_fuse(
             self.keyword if mode != "vector" else [],
             self.vector if mode != "keyword" else [],
@@ -106,9 +110,14 @@ def v2_report(provider: EmbeddingProvider) -> dict:
         prompt = q["prompt"]
         target = ids[q["expected"]]
         start_ns = time.perf_counter_ns()
-        ranking = Ranking(target, index.keyword(prompt), index.vector(prompt))
+        lookup = is_lookup(prompt)
+        ranking = Ranking(
+            target, index.keyword(prompt), [] if lookup else index.vector(prompt), lookup
+        )
         ranking.rank(DEFAULT_VECTOR_WEIGHT)
         elapsed_ms.append((time.perf_counter_ns() - start_ns) / 1_000_000)
+        if lookup:
+            ranking.vector = index.vector(prompt)
         split = dev if int(q["expected"].split("-")[1]) % 2 else test
         split.append(ranking)
         distinct.setdefault((target, prompt), ranking)
@@ -168,6 +177,7 @@ def main() -> None:
     report = {
         "commit": os.getenv("GITHUB_SHA"),
         "run_id": os.getenv("GITHUB_RUN_ID"),
+        "identifier_policy": "exact-only for bare identifiers, exact first in context",
         "embedder": args.embedder,
         "model_revision": args.revision,
         "python": platform.python_version(),

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from ganjeh_core.search.chunking import chunk_text
 from ganjeh_core.search.finglish import keyword_query_terms, respell_for_vectors
+from ganjeh_core.search.identifiers import identifier, is_lookup
 from ganjeh_core.search.scoring import (
     ChunkHit,
     SearchHit,
@@ -70,8 +71,22 @@ class MemoryIndex:
             for chunk_id in postings:
                 chunk = self.chunks[chunk_id]
                 scores[chunk_id] += bm25_term(chunk.terms[term], chunk.length, avg, term_idf)
-        ranked = sorted(scores, key=lambda cid: (-scores[cid], cid))[:limit]
-        return [ChunkHit(cid, self.chunks[cid].item_id, scores[cid]) for cid in ranked]
+        ranked = sorted(scores, key=lambda cid: (-scores[cid], cid))
+        exact: set[int] = set()
+        if (ref := identifier(query)) is not None:
+            exact = {
+                cid
+                for cid in self._postings.get(ref.anchor, [])
+                if cid in scores and ref.matches(self.chunks[cid].text)
+            }
+            if ref.bare:
+                ranked = [cid for cid in ranked if cid in exact]
+            else:
+                ranked.sort(key=lambda cid: cid not in exact)
+        return [
+            ChunkHit(cid, self.chunks[cid].item_id, scores[cid], exact=cid in exact)
+            for cid in ranked[:limit]
+        ]
 
     def vector(self, query: str, limit: int = 50) -> list[ChunkHit]:
         if self.embedder is None or not self.chunks:
@@ -86,7 +101,8 @@ class MemoryIndex:
 
     def search(self, query: str, limit: int = 10, mode: str = "hybrid") -> list[SearchHit]:
         keyword = self.keyword(query) if mode in ("hybrid", "keyword") else []
-        vector = self.vector(query) if mode in ("hybrid", "vector") else []
+        use_vectors = mode == "vector" or (mode == "hybrid" and not is_lookup(query))
+        vector = self.vector(query) if use_vectors else []
         return rrf_fuse(
             keyword,
             vector,

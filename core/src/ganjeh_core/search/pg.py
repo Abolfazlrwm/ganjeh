@@ -30,6 +30,7 @@ from ganjeh_core.search.finglish import (
     respell_for_vectors,
     respelling_terms,
 )
+from ganjeh_core.search.identifiers import identifier, is_lookup
 from ganjeh_core.search.scoring import K1, B, ChunkHit, SearchHit, rrf_fuse, within_margin
 from ganjeh_core.store import UserContext, day_window, normalize_tag
 from ganjeh_core.text import term_frequencies
@@ -47,7 +48,8 @@ _BM25_SQL = text(
         WHERE ct.user_id = :user_id
         GROUP BY ct.term
     )
-    SELECT ct.chunk_id, c.item_id,
+    SELECT c.id AS chunk_id, c.item_id,
+           CASE WHEN CAST(:anchor AS bigint) IS NOT NULL THEN c.text_ct END AS candidate,
            sum(
              ln(1 + (s.n - df.df + 0.5) / (df.df + 0.5))
              * ct.tf * (CAST(:k1 AS float8) + 1)
@@ -58,14 +60,15 @@ _BM25_SQL = text(
     JOIN df ON df.term = ct.term
     JOIN chunks c ON c.id = ct.chunk_id
     CROSS JOIN stats s
-    WHERE ct.user_id = :user_id
+    WHERE ct.user_id = :user_id AND c.user_id = :user_id
       AND (CAST(:tag AS bigint) IS NULL OR c.item_id IN (
             SELECT item_id FROM item_tags WHERE user_id = :user_id AND tag = :tag))
       AND (CAST(:start_at AS timestamptz) IS NULL OR c.item_id IN (
             SELECT id FROM items WHERE user_id = :user_id
               AND created_at >= :start_at AND created_at < :end_at))
-    GROUP BY ct.chunk_id, c.item_id
-    ORDER BY score DESC, ct.chunk_id
+    GROUP BY c.id
+    HAVING CAST(:anchor AS bigint) IS NULL OR bool_or(ct.term = CAST(:anchor AS bigint))
+    ORDER BY score DESC, c.id
     LIMIT :limit
     """
 ).bindparams(bindparam("terms", type_=ARRAY(BigInteger)))
@@ -145,23 +148,42 @@ class PgSearch:
         day: date | None = None,
     ) -> list[ChunkHit]:
         terms = [ctx.cipher.term_hash(t) for t in keyword_query_terms(query)]
-        if not terms:
+        if not terms or limit <= 0:
             return []
         start, end = day_window(day) if day else (None, None)
-        rows = await session.execute(
-            _BM25_SQL,
-            {
-                "user_id": ctx.id,
-                "terms": terms,
-                "start_at": start,
-                "end_at": end,
-                "k1": K1,
-                "b": B,
-                "limit": limit,
-                "tag": self._tag_hash(ctx, tag),
-            },
-        )
-        return [ChunkHit(int(r.chunk_id), int(r.item_id), float(r.score)) for r in rows]
+        params = {
+            "user_id": ctx.id,
+            "terms": terms,
+            "start_at": start,
+            "end_at": end,
+            "k1": K1,
+            "b": B,
+            "tag": self._tag_hash(ctx, tag),
+        }
+        exact: list[ChunkHit] = []
+        if (ref := identifier(query)) is not None:
+            # A shared component is not proof of a whole code. Verify only scoped
+            # anchor matches, before the candidate cutoff can hide the real item.
+            candidates = await session.stream(
+                _BM25_SQL,
+                {**params, "anchor": ctx.cipher.term_hash(ref.anchor), "limit": None},
+                execution_options={"yield_per": 50},
+            )
+            try:
+                async for row in candidates:
+                    if ref.matches(ctx.cipher.decrypt(row.candidate, "chunk.text")):
+                        exact.append(ChunkHit(row.chunk_id, row.item_id, row.score, exact=True))
+                        if len(exact) == limit:
+                            break
+            finally:
+                await candidates.close()
+            if ref.bare or len(exact) == limit:
+                return exact
+
+        rows = await session.execute(_BM25_SQL, {**params, "anchor": None, "limit": limit})
+        seen = {hit.chunk_id for hit in exact}
+        other = [ChunkHit(r.chunk_id, r.item_id, r.score) for r in rows if r.chunk_id not in seen]
+        return (exact + other)[:limit]
 
     async def vector(
         self,
@@ -218,7 +240,7 @@ class PgSearch:
         vector: list[ChunkHit] = []
         if mode in ("hybrid", "keyword"):
             keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
-        if mode in ("hybrid", "vector"):
+        if mode == "vector" or (mode == "hybrid" and not is_lookup(query)):
             vector = await self.vector(session, ctx, query, tag=tag, day=day)
         return rrf_fuse(
             keyword,
