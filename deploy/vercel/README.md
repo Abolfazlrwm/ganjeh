@@ -34,16 +34,21 @@ encryption.
 Bare identifiers bypass the model. Tagged and date-filtered searches, queries
 longer than 512 characters, and archives over 96 chunks or 8,192 characters of
 indexed text use BM25 alone. The limit applies to the whole archive, never a
-sample. A busy model, an inference error or a six-second deadline also leaves
+sample. A busy model, a failed initial scan or a six-second deadline leaves
 keyword results intact. Timing out does not stop an active CPU call.
 
 When BM25 finds nothing and the best cosine is below 0.82, the bot offers
 suggestions instead of printing notes. It also checks whether several notes
-score almost alike. Exact references, full word coverage in one passage and
-agreement on the leading note protect direct results. These rules belong to
-the [tested graph](../../eval/README.md#screening-uncertain-matches), not to
-other embedding models. They can still miss good matches or show unrelated
-ones. A list made entirely of vector hits is labeled as suggestions.
+score almost alike. Exact references stay first. Matching the whole phrase
+in one passage or agreeing on the top note can resolve a close race.
+
+Both methods may just match a shared phrase. If a Persian qualifier differs
+in the same position, the pilot looks up the missing part on its own. It must
+pick the same passage from the existing in-memory vectors. A tie, a failed
+qualifier check or a single-note archive cannot confirm the match. The check
+can still defer useful synonyms or miss a subject change. See the
+[paired results](../../eval/README.md#does-the-note-cover-the-subject).
+A list made entirely of vector hits is labeled as suggestions.
 
 For an uncertain search, `نمایش پیشنهادهای نزدیک` opens the list once within
 five minutes. The bot reads the referenced passages again, without a second

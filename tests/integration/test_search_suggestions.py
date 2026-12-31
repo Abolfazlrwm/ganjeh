@@ -9,7 +9,7 @@ from sqlalchemy import select
 from ganjeh_core.answer import NOT_FOUND
 from ganjeh_core.db.models import User
 from ganjeh_worker import pilot_search
-from ganjeh_worker.search_replies import EXPIRED, NEARBY, UNCERTAIN
+from ganjeh_worker.search_replies import EXPIRED, NEARBY, PARTIAL, UNCERTAIN
 from tests.integration import test_pilot
 from tests.integration.test_pilot_replay import saved_id, visible_ids
 from tests.integration.test_worker_flows import msg, say
@@ -92,3 +92,21 @@ async def test_missing_button_storage_does_not_disclose_uncertain_results(
     monkeypatch.setattr(w.redis, "getdel", AsyncMock(return_value="unexpected text"))
     invalid = msg(callback_id="invalid", callback_data="near:" + "b" * 16)
     assert await say(w, invalid) == EXPIRED
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+async def test_wrong_subject_is_not_an_answer_even_in_a_one_note_archive(w, uncertain, platform):
+    note = "کارت ورود به نمایشگاه چاپ توی جیب کت است."
+    item = saved_id(await say(w, msg(note, platform)))
+    query = "کارت ورود به خوابگاه رو کجا گذاشتم؟"
+    answer = await say(w, msg(f"/ask {query}", platform))
+    assert answer.startswith(NOT_FOUND) and "نمایشگاه" not in answer
+    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
+    label, data = w.adapters[platform].keyboards[-1][0][0]
+    assert label == NEARBY
+    counts = (uncertain.embed_query.call_count, uncertain.embed_documents.call_count)
+    expanded = await say(w, msg(platform=platform, callback_id="open", callback_data=data))
+    assert visible_ids(expanded) == [item]
+    assert counts == (uncertain.embed_query.call_count, uncertain.embed_documents.call_count)
+    direct = await say(w, msg("؟کارت ورود به نمایشگاه", platform))
+    assert visible_ids(direct) == [item]

@@ -6,7 +6,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from unittest.mock import AsyncMock, Mock
+from unittest.mock import AsyncMock, Mock, call
 
 import httpx
 import pytest
@@ -14,6 +14,7 @@ import pytest
 from deploy.vercel import prepare_model
 from ganjeh_core.providers.embeddings import HashEmbedding
 from ganjeh_core.search.memory import MemoryIndex
+from ganjeh_core.search.scoring import ChunkHit
 from ganjeh_worker import pilot_search as search
 
 SAMPLE = [search.Passage(7, 2, "قطار رشت"), search.Passage(9, 3, "رمز وای فای کافه")]
@@ -130,3 +131,68 @@ def test_build_rejects_unverified_assets(tmp_path, monkeypatch, respx_mock):
         route.mock(return_value=httpx.Response(200, content=sample))
         prepare_model.fetch(client, "config.json", tmp_path / "checked")
         assert (tmp_path / "checked").read_bytes() == sample
+
+
+def test_topic_can_confirm_a_synonym_but_not_a_different_passage(caplog) -> None:
+    query = "بلیت هواپیما"
+    passages = [
+        search.Passage(11, 4, "بلیت پرواز تبریز"),
+        search.Passage(13, 4, "ساعت حرکت اتوبوس"),
+        search.Passage(20, 6, "خرید لوازم سفر"),
+    ]
+    model = Mock()
+    model.embed_documents.return_value = [[1.0, 0.0], [0.0, 1.0], [-1.0, 0.0]]
+    keyword = [ChunkHit(11, 4, 2.0)]
+    for answer, supported in (
+        ([1.0, 0.0], True),
+        ([0.0, 1.0], False),
+        ([-1.0, 0.0], False),
+        ([1.0, 1.0], False),
+        ([0.8, 0.6], False),
+        (RuntimeError("private detail"), False),
+    ):
+        model.reset_mock()
+        model.embed_query.side_effect = [[1.0, 0.0], answer]
+        raw, page = search.ranked_page(
+            model, query, keyword, passages, limit=5, weight=5.0, margin=0.03, floor=0.82
+        )
+        assert raw[0].chunk_id == 11 and page.topic_supported is supported
+        assert bool(page.hits) is supported and bool(page.suggestions) is not supported
+        assert [hit.chunk_id for hit in page.hits or page.suggestions] == [11]
+        assert model.embed_query.call_args_list == [call(query), call("هواپیما")]
+        model.embed_documents.assert_called_once_with([p.text for p in passages])
+    assert "private detail" not in caplog.text and "هواپیما" not in caplog.text
+
+
+def test_two_chunks_from_a_single_note_cannot_confirm_each_other() -> None:
+    model = Mock()
+    model.embed_query.return_value = [1.0, 0.0]
+    model.embed_documents.return_value = [[1.0, 0.0], [0.0, 1.0]]
+    passages = [search.Passage(1, 8, "کارت ورود به نمایشگاه"), search.Passage(2, 8, "نقشه غرفه")]
+    query = "کارت ورود به خوابگاه"
+    _, page = search.ranked_page(
+        model, query, [ChunkHit(1, 8, 1.0)], passages, limit=5, weight=5, margin=0.03, floor=0.82
+    )
+    assert page.topic_supported is False
+    assert not page.hits and [h.item_id for h in page.suggestions] == [8]
+    model.embed_query.assert_called_once_with(query)
+
+
+def test_verified_reference_never_needs_extra_support() -> None:
+    model = Mock()
+    model.embed_query.return_value = [1.0, 0.0]
+    model.embed_documents.return_value = [[1.0, 0.0], [0.0, 1.0]]
+    passages = [search.Passage(2, 2, "کارت ورود به نمایشگاه ۴۸۲۱"), search.Passage(6, 6, "تابلو")]
+    query = "کارت ورود به خوابگاه رو با 4821 پیدا کن"
+    _, page = search.ranked_page(
+        model,
+        query,
+        [ChunkHit(2, 2, 3.0, exact=True)],
+        passages,
+        limit=5,
+        weight=5,
+        margin=0.03,
+        floor=0.82,
+    )
+    assert page.topic_supported is None and page.hits[0].chunk_id == 2
+    model.embed_query.assert_called_once_with(query)

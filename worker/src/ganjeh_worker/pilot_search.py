@@ -6,6 +6,7 @@ import asyncio
 import logging
 import os
 import threading
+from collections.abc import Callable
 from datetime import date
 from functools import cache
 from pathlib import Path
@@ -22,6 +23,7 @@ from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import rank_vectors
 from ganjeh_core.search.pg import PgSearch
 from ganjeh_core.search.scoring import ChunkHit, SearchPage, rrf_fuse, within_margin
+from ganjeh_core.search.topics import competing_topic
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import term_frequencies
 
@@ -59,6 +61,24 @@ def model() -> FastEmbedProvider:
     return FastEmbedProvider(MODEL, model_path=str(BUNDLE), threads=1, batch_size=8)
 
 
+type Vectors = list[tuple[int, int, list[float]]]
+
+
+def _encode(
+    provider: EmbeddingProvider, query: str, passages: list[Passage]
+) -> tuple[list[float], Vectors]:
+    texts = [p.text for p in passages]
+    if respelling_terms(query):
+        known = {term for text in texts for term in term_frequencies(text)}
+        query = respell_for_vectors(query, known)
+    prompt = provider.embed_query(query)
+    documents = provider.embed_documents(texts)
+    vectors = [
+        (p.chunk_id, p.item_id, vector) for p, vector in zip(passages, documents, strict=True)
+    ]
+    return prompt, vectors
+
+
 def rank(
     provider: EmbeddingProvider,
     query: str,
@@ -66,37 +86,34 @@ def rank(
     limit: int,
     margin: float | None,
 ) -> list[ChunkHit]:
-    texts = [p.text for p in passages]
-    if respelling_terms(query):
-        known = {term for text in texts for term in term_frequencies(text)}
-        query = respell_for_vectors(query, known)
-    prompt = provider.embed_query(query)
-    documents = provider.embed_documents(texts)
-    vectors = (
-        (p.chunk_id, p.item_id, vector) for p, vector in zip(passages, documents, strict=True)
-    )
+    prompt, vectors = _encode(provider, query, passages)
     return rank_vectors(prompt, vectors, limit=limit, margin=margin)
 
 
-def _infer(query: str, passages: list[Passage], limit: int, margin: float | None) -> list[ChunkHit]:
+def _infer[T](work: Callable[[EmbeddingProvider], T]) -> T | None:
     # A timeout cancels the waiter, not the ONNX thread. Never queue work behind it.
     if not _inference.acquire(blocking=False):
-        return []
+        return None
     try:
-        return rank(model(), query, passages, limit, margin)
+        return work(model())
     finally:
         _inference.release()
+
+
+async def _on_cpu[T](work: Callable[[EmbeddingProvider], T]) -> T | None:
+    try:
+        async with asyncio.timeout(TIMEOUT):
+            return await asyncio.to_thread(_infer, work)
+    except Exception as exc:
+        logger.warning("Pilot vectors unavailable (%s)", type(exc).__name__)
+        return None
 
 
 async def nearest(
     query: str, passages: list[Passage], limit: int, margin: float | None
 ) -> list[ChunkHit]:
-    try:
-        async with asyncio.timeout(TIMEOUT):
-            return await asyncio.to_thread(_infer, query, passages, limit, margin)
-    except Exception as exc:
-        logger.warning("Pilot vectors unavailable (%s)", type(exc).__name__)
-        return []
+    hits = await _on_cpu(lambda provider: rank(provider, query, passages, limit, margin))
+    return hits or []
 
 
 async def probe() -> bool:
@@ -126,6 +143,57 @@ def select_page(
     return SearchPage(hits)
 
 
+def _supports_topic(
+    provider: EmbeddingProvider,
+    topic: str,
+    vectors: Vectors,
+    chunk_id: int,
+    floor: float | None,
+) -> bool:
+    # Being first in a one-note archive is not independent evidence.
+    if len({item for _, item, _ in vectors}) < 2:
+        return False
+    try:
+        prompt = provider.embed_query(topic)
+    except Exception as exc:
+        logger.warning("Topic check unavailable (%s)", type(exc).__name__)
+        return False
+    probe = rank_vectors(prompt, vectors, limit=MAX_CHUNKS, margin=None)
+    if probe[0].chunk_id != chunk_id or probe[0].score == probe[1].score:
+        return False
+    return not RULE.uncertain(topic, (), probe, (), fallback_floor=floor)
+
+
+def ranked_page(
+    provider: EmbeddingProvider,
+    query: str,
+    keyword: list[ChunkHit],
+    passages: list[Passage],
+    *,
+    limit: int,
+    weight: float,
+    margin: float | None,
+    floor: float | None,
+) -> tuple[list[ChunkHit], SearchPage]:
+    prompt, vectors = _encode(provider, query, passages)
+    raw = rank_vectors(prompt, vectors, limit=MAX_CHUNKS, margin=None)
+    page = select_page(
+        query, keyword, raw, passages, limit=limit, weight=weight, margin=margin, floor=floor
+    )
+    if not page.hits or not keyword or any(hit.exact for hit in keyword):
+        return raw, page
+    by_chunk = {p.chunk_id: p.text for p in passages}
+    first, *rest = page.hits
+    topic = competing_topic(
+        query, by_chunk[first.chunk_id], [by_chunk[hit.chunk_id] for hit in rest]
+    )
+    if not topic:
+        return raw, page
+    if _supports_topic(provider, topic, vectors, first.chunk_id, floor):
+        return raw, SearchPage(page.hits, topic_supported=True)
+    return raw, SearchPage([], suggestions=page.hits, topic_supported=False)
+
+
 class PilotSearch(PgSearch):
     async def search_page(
         self,
@@ -140,17 +208,24 @@ class PilotSearch(PgSearch):
         if is_lookup(query):
             return await super().search_page(session, ctx, query, limit=limit, tag=tag, day=day)
         keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
-        passages, raw = await self._scan(session, ctx, query, limit=MAX_CHUNKS, tag=tag, day=day)
-        return select_page(
-            query,
-            keyword,
-            raw,
-            passages,
-            limit=limit,
-            weight=self.vector_weight,
-            margin=self.vector_margin,
-            floor=self.fallback_min_cosine,
-        )
+        passages = await self._passages(session, ctx, query, limit=limit, tag=tag, day=day)
+
+        def retrieve(provider: EmbeddingProvider) -> SearchPage:
+            _, page = ranked_page(
+                provider,
+                query,
+                keyword,
+                passages,
+                limit=limit,
+                weight=self.vector_weight,
+                margin=self.vector_margin,
+                floor=self.fallback_min_cosine,
+            )
+            return page
+
+        if passages and (page := await _on_cpu(retrieve)) is not None:
+            return page
+        return SearchPage(rrf_fuse(keyword, [], limit=limit))
 
     async def vector(
         self,
@@ -162,10 +237,12 @@ class PilotSearch(PgSearch):
         tag: str | None = None,
         day: date | None = None,
     ) -> list[ChunkHit]:
-        _, raw = await self._scan(session, ctx, query, limit=limit, tag=tag, day=day)
-        return within_margin(raw, self.vector_margin)
+        passages = await self._passages(session, ctx, query, limit=limit, tag=tag, day=day)
+        if not passages:
+            return []
+        return await nearest(query, passages, limit, self.vector_margin)
 
-    async def _scan(
+    async def _passages(
         self,
         session: AsyncSession,
         ctx: UserContext,
@@ -174,9 +251,9 @@ class PilotSearch(PgSearch):
         limit: int,
         tag: str | None,
         day: date | None,
-    ) -> tuple[list[Passage], list[ChunkHit]]:
+    ) -> list[Passage]:
         if tag or day or limit <= 0 or not query.strip() or len(query) > MAX_QUERY:
-            return [], []
+            return []
         rows = (
             await session.execute(
                 select(Chunk.id, Chunk.item_id, Chunk.text_ct)
@@ -187,11 +264,11 @@ class PilotSearch(PgSearch):
         ).all()
         # A prefix of an archive would systematically favor older notes.
         if not rows or len(rows) > MAX_CHUNKS:
-            return [], []
+            return []
         passages = [
             Passage(row.id, row.item_id, ctx.cipher.decrypt(row.text_ct, "chunk.text"))
             for row in rows
         ]
         if sum(len(p.text) for p in passages) > MAX_CHARS:
-            return [], []
-        return passages, await nearest(query, passages, limit, None)
+            return []
+        return passages

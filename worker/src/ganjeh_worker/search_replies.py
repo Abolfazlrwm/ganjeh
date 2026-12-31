@@ -17,6 +17,7 @@ NEARBY = "نمایش پیشنهادهای نزدیک"
 UNCERTAIN = (
     "نتیجهٔ مطمئنی پیدا نکردم. دقیق‌تر بپرس یا پیشنهادهای نزدیک را ببین. این دکمه ۵ دقیقه فعال است."
 )
+PARTIAL = "یادداشت مشابهی پیدا کردم، اما شاید موضوعش فرق کند. دقیق‌تر بپرس یا تا ۵ دقیقه پیشنهادها را ببین."
 EXPIRED = "این پیشنهادها دیگر در دسترس نیستند. دوباره جست‌وجو کن."
 EMPTY = "چیزی پیدا نکردم. یک واژهٔ دیگر امتحان کن یا /recent را ببین."
 
@@ -78,8 +79,9 @@ async def search_reply(
         await w.redis.set(f"ganjeh:near:{user.id}:{nonce}", payload, ex=300)
     except RedisError:
         return "نتیجهٔ مطمئنی پیدا نکردم. کمی بعد دوباره جست‌وجو کن."
+    message = PARTIAL if page.topic_supported is False else UNCERTAIN
     await w.adapters[user.platform].send_text(
-        user.chat_id, UNCERTAIN, reply_to=reply_to, keyboard=[[(NEARBY, f"near:{nonce}")]]
+        user.chat_id, message, reply_to=reply_to, keyboard=[[(NEARBY, f"near:{nonce}")]]
     )
     return None
 

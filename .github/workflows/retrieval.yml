@@ -139,7 +139,7 @@ jobs:
           uv run --no-sync python - <<'PY'
           import json
           from pathlib import Path
-          from eval.compare_notebooks import Result, choose_floor
+          from eval.compare_notebooks import PAIRED, Result, choose_floor
 
           report = json.loads(Path("report.json").read_text())
           frozen = json.loads(Path("eval/results/notebooks/pilot-e5-small-qint8.json").read_text())
@@ -147,15 +147,17 @@ jobs:
           suggested = choose_floor([Result(**row) for row in rankings["dev"]])
           assert suggested == report["development_floor"]
           print("Development cutoff:", suggested, "deployed cutoff:", report["fallback_floor"])
-          for path in ("replay.json", "contrasts-replay.json"):
+          for name in ("pilot", *PAIRED):
+              path = "replay.json" if name == "pilot" else f"{name}-replay.json"
               replay = json.loads(Path(path).read_text())
-              name = replay["notebook"]
+              assert name == replay["notebook"]
               assert replay["fallback_floor"] == report["fallback_floor"] == frozen["fallback_floor"]
               assert replay["on_demand_vectors"] and replay["deleted"]
               assert set(replay["matching_routes"]) == {"telegram", "bale"}
               for row, ranking in zip(replay["searches"], rankings[name], strict=True):
                   case = Result(**ranking)
                   assert row["expected"] == case.expected and row["variant"] == case.variant
+                  assert row["partial"] == (case.topic_supported is False), row["input"]
                   assert row["shown"] == case.first_reply, row["input"]
                   assert row["expanded"] == case.hybrid, row["input"]
           PY

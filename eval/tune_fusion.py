@@ -182,6 +182,7 @@ def main() -> None:
             "screening": {
                 "neighbors": pilot_search.RULE.neighbors,
                 "minimum_gap": pilot_search.RULE.minimum_gap,
+                "topic": "An alternative in the same phrase position triggers a separate qualifier check.",
                 "hybrid": "All hits if every suggestion button is pressed; not observed clicks.",
             },
             "measurement": "Re-embed all passages per search. No storage or network latency.",

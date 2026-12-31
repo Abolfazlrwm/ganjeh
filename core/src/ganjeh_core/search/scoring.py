@@ -48,6 +48,7 @@ class SearchHit:
 class SearchPage:
     hits: list[SearchHit]
     suggestions: list[SearchHit] = field(default_factory=list)
+    topic_supported: bool | None = None  # None when no separate qualifier was tested.
 
 
 def within_margin(hits: Sequence[ChunkHit], margin: float | None) -> list[ChunkHit]:

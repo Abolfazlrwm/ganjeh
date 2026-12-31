@@ -36,21 +36,26 @@ def test_notebooks_have_separate_targets_and_questions() -> None:
             assert len(counts) == 6 and set(counts.values()) == {size // 6}
 
 
-def test_contrast_queries_use_separate_notes_and_include_near_misses():
-    hashes = {}
-    docs, prompts = load("contrasts", hashes)
-    assert len(docs) == 24
-    assert Counter(row["variant"] for row in prompts) == {
-        "paraphrase": 24,
-        "control": 24,
-        "absent": 24,
-    }
-    assert set(hashes) == {"notebooks/contrasts.jsonl"}
-    queries = {search_text(row["input"]) for row in prompts}
-    for split in ("dev", "test", "pilot"):
-        original, cases = load(split, {})
-        assert set(docs.values()).isdisjoint(original.values())
-        assert queries.isdisjoint(search_text(case["input"]) for case in cases)
+def test_topic_notebooks_are_disjoint_from_the_older_archives() -> None:
+    for split, size in (("contrasts", 24), ("subjects", 30)):
+        hashes = {}
+        docs, queries = load(split, hashes)
+        assert len(docs) == size
+        assert Counter(row["variant"] for row in queries) == {
+            "paraphrase": size,
+            "control": size,
+            "absent": size,
+        }
+        assert set(hashes) == {f"notebooks/{split}.jsonl"}
+        prompts = {search_text(row["input"]) for row in queries}
+        older = ["dev", "test", "pilot"]
+        if split == "subjects":
+            older.append("contrasts")
+        for other in older:
+            previous, cases = load(other, {})
+            assert docs.keys().isdisjoint(previous)
+            assert set(docs.values()).isdisjoint(previous.values())
+            assert prompts.isdisjoint(search_text(case["input"]) for case in cases)
 
 
 def test_pilot_replay_does_not_retune_the_deployed_cutoff(monkeypatch, tmp_path):
@@ -239,3 +244,53 @@ def test_published_suggestions_keep_first_replies_separate():
             if row.variant == "identifier":
                 assert row.first_reply[:1] == row.expected
     assert hashes == report["sha256"]
+
+
+def test_topic_report_preserves_the_old_list_and_counts_the_cost_of_deferral() -> None:
+    from eval.replay_topics import replay_topics
+
+    folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
+    report = json.loads((folder / "pilot-qualifiers.json").read_bytes())
+    raw = (folder / "pilot-qualifiers.rankings.json").read_bytes()
+    assert hashlib.sha256(raw).hexdigest() == report["rankings_sha256"]
+    archived = json.loads((folder / "pilot-suggestions.rankings.json").read_bytes())
+    groups = json.loads(raw)
+    assert set(groups) == {*archived, "subjects"}
+    hashes = {}
+    for split, records in groups.items():
+        docs, cases = load(split, hashes)
+        rows = [Result(**record) for record in records]
+        block = report[split]
+        assert block["documents"] == len(docs)
+        assert block["queries"] == len(rows) == len(cases)
+        assert block["topic_checks"] == sum(row.topic_supported is not None for row in rows)
+        assert block["topic_deferrals"] == sum(row.topic_supported is False for row in rows)
+        assert block["suggestion_buttons"] == sum(row.deferred is True for row in rows)
+        for mode in ("before_topic", "first_reply", "hybrid"):
+            assert block[mode] == metrics(rows, mode)
+        if split in archived:
+            for row, old in zip(rows, archived[split], strict=True):
+                previous = Result(**old)
+                assert row.hybrid == previous.hybrid
+                assert row.before_topic == previous.first_reply
+        for row, case in zip(rows, cases, strict=True):
+            assert row.expected == case["expected"] and row.variant == case["variant"]
+            assert len(row.hybrid) == len(set(row.hybrid)) <= 5
+            assert set(row.hybrid) <= docs.keys()
+            if row.topic_supported is not None:
+                assert row.before_topic and row.deferred is (not row.topic_supported)
+            if row.variant == "identifier":
+                assert row.first_reply[:1] == row.expected
+    assert hashes == report["sha256"]
+    for split, rows in replay_topics().items():
+        broad = [Result(**record) for record in groups[split]]
+        for row, trial in zip(rows, broad, strict=True):
+            assert row.hybrid == trial.hybrid and row.before_topic == trial.before_topic
+            if row.first_reply != trial.first_reply:
+                assert trial.topic_supported is False and row.first_reply == trial.before_topic
+        if split == "dev":
+            earlier = metrics(rows, "before_topic")
+            direct = metrics(rows, "first_reply")
+            assert direct["empty_when_absent"] > earlier["empty_when_absent"]
+            for group, percent in (("paraphrase", 90), ("controls", 97)):
+                assert direct[group]["hits_at_5"] * 100 >= earlier[group]["hits_at_5"] * percent
