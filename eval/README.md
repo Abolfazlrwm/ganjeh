@@ -250,8 +250,12 @@ starts and messenger latency. See the [ordered lists](results/notebooks/pilot-e5
 
 Dispatch **Compare retrieval models** with `suite=notebooks` and
 `model=pilot-e5-small`. The measured run checked both simulated messenger
-routes before filtering. The workflow now checks the filtered lists against
-both routes as well as the development cutoff. No live chats are involved.
+routes before filtering. The workflow checks each reply against the deployed
+cutoff, not a new recommendation. It recomputes `development_floor` from the
+new development scores and checks `fallback_floor` against the original
+report and the running bot. A new recommendation does not retune the bot.
+Only use artifacts from a successful run for published results. A diagnostic
+artifact can survive a failed route check. No live chats are involved.
 
 ### Screening uncertain matches
 

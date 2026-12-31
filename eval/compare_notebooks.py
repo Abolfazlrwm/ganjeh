@@ -246,7 +246,11 @@ def notebook_report(
 ) -> dict:
     hashes: dict[str, str] = {}
     rankings, summary = {}, {}
-    floor = None
+    floor = development_floor = None
+    if on_demand:
+        from ganjeh_worker.pilot_search import FALLBACK_FLOOR  # noqa: PLC0415
+
+        floor = FALLBACK_FLOOR
     for split in ("dev", "test", "pilot"):
         docs, searches = load(split, hashes)
         index = MemoryIndex(
@@ -254,7 +258,9 @@ def notebook_report(
         )
         rows, timings = replay(index, docs, searches, on_demand=provider if on_demand else None)
         if split == "dev":
-            floor = choose_floor(rows)
+            development_floor = choose_floor(rows)
+            if not on_demand:
+                floor = development_floor
         rankings[split] = [
             {key: value for key, value in asdict(row).items() if value is not None} for row in rows
         ]
@@ -278,5 +284,6 @@ def notebook_report(
         "configured_weight": weight,
         "vector_margin": margin,
         "fallback_floor": floor,
+        "development_floor": development_floor,
         **summary,
     }
