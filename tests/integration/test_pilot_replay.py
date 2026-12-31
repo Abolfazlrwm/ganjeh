@@ -25,7 +25,7 @@ from ganjeh_core.db.models import Chunk, Item, User
 from ganjeh_core.text import normalize
 from ganjeh_worker import context, pilot_search
 from ganjeh_worker.runner import deliver_due_reminders
-from ganjeh_worker.search_replies import NEARBY, UNCERTAIN
+from ganjeh_worker.search_replies import NEARBY, PARTIAL, UNCERTAIN
 from tests.integration import test_pilot
 
 w = test_pilot.w
@@ -82,7 +82,7 @@ def saved_id(reply: str) -> int:
 
 
 def visible_ids(reply: str) -> list[int]:
-    if reply.startswith("چیزی پیدا نکردم") or reply == UNCERTAIN:
+    if reply.startswith("چیزی پیدا نکردم") or reply in (UNCERTAIN, PARTIAL):
         return []
     lines = re.findall(r"^(\d+)\. [^#\n]+#(\d+) ·", reply, re.MULTILINE)
     assert 1 <= len(lines) <= 5, reply
@@ -107,14 +107,14 @@ async def replay(chat: Chat, notes: dict, queries: list[dict]) -> tuple[dict, li
         reply = await chat.send(query["input"])
         direct = [ids[item] for item in visible_ids(reply)]
         expanded = direct
-        if reply == UNCERTAIN:
+        if reply in (UNCERTAIN, PARTIAL):
             assert not direct and len(chat.bot.keyboards) == before + 1
             suggestions = await chat.send("", button=NEARBY)
             expanded = [ids[item] for item in visible_ids(suggestions)]
             assert expanded
         else:
             assert len(chat.bot.keyboards) == before
-        rankings.append(dict(query, shown=direct, expanded=expanded))
+        rankings.append(dict(query, shown=direct, expanded=expanded, partial=reply == PARTIAL))
     return ids, rankings
 
 

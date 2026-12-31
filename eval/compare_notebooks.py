@@ -36,6 +36,11 @@ class Result:
     best_cosine: float
     neighbors: list[float] | None = None
     deferred: bool | None = None
+    topic_supported: bool | None = None
+
+    @property
+    def before_topic(self) -> list[str]:
+        return self.hybrid if self.topic_supported is False else self.first_reply
 
     @property
     def first_reply(self) -> list[str]:
@@ -214,15 +219,18 @@ def replay(
         start = perf_counter_ns()
         keyword = index.keyword(prompt)
         lookup = is_lookup(prompt)
-        raw = [] if lookup else vectors(prompt)
+        topic_supported = None
         deferred = None
-        if on_demand is None:
+        if on_demand is None or lookup:
+            raw = [] if lookup else vectors(prompt)
             hybrid = ranked(keyword, raw)
+            if on_demand is not None:
+                deferred = False
         else:
-            page = pilot_search.select_page(
+            raw, page = pilot_search.ranked_page(
+                on_demand,
                 prompt,
                 keyword,
-                raw,
                 passages,
                 limit=5,
                 weight=index.vector_weight,
@@ -231,6 +239,7 @@ def replay(
             )
             assert not (page.hits and page.suggestions)
             deferred = bool(page.suggestions)
+            topic_supported = page.topic_supported
             hybrid = [labels[hit.item_id] for hit in page.hits or page.suggestions]
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
@@ -243,18 +252,32 @@ def replay(
             assert hybrid == ranked(keyword, [] if lookup else vector)
         if not vector or not math.isfinite(vector[0].score):
             raise ValueError("Expected a finite nearest-neighbor score")
-        rows.append(
-            Result(
-                case["variant"],
-                case["expected"],
-                ranked(keyword, []),
-                ranked([], vector),
-                hybrid,
-                vector[0].score,
-                neighbors,
-                deferred,
-            )
+        result = Result(
+            case["variant"],
+            case["expected"],
+            ranked(keyword, []),
+            ranked([], vector),
+            hybrid,
+            vector[0].score,
+            neighbors,
+            deferred,
+            topic_supported,
         )
+        if on_demand is not None:
+            # Score the previous policy outside the timer, without a second document pass.
+            prior = pilot_search.select_page(
+                prompt,
+                keyword,
+                [] if lookup else raw,
+                passages,
+                limit=5,
+                weight=index.vector_weight,
+                margin=index.vector_margin,
+                floor=pilot_search.FALLBACK_FLOOR,
+            )
+            assert [labels[h.item_id] for h in prior.hits] == result.before_topic
+            assert [labels[h.item_id] for h in prior.hits or prior.suggestions] == hybrid
+        rows.append(result)
     return rows, {
         "index_ms": index_ms,
         "hybrid_ms_median": median(times),
@@ -304,7 +327,10 @@ def notebook_report(
             "guarded": metrics(rows, "hybrid", floor),
         }
         if on_demand:
+            summary[split]["before_topic"] = metrics(rows, "before_topic")
             summary[split]["first_reply"] = metrics(rows, "first_reply")
+            summary[split]["topic_checks"] = sum(row.topic_supported is not None for row in rows)
+            summary[split]["topic_deferrals"] = sum(row.topic_supported is False for row in rows)
             summary[split]["suggestion_buttons"] = sum(row.deferred is True for row in rows)
     raw = (json.dumps(rankings, allow_nan=False) + "\n").encode()
     rankings_path.write_bytes(raw)

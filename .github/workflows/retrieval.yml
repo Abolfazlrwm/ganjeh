@@ -157,6 +157,7 @@ jobs:
               for row, ranking in zip(replay["searches"], rankings[name], strict=True):
                   case = Result(**ranking)
                   assert row["expected"] == case.expected and row["variant"] == case.variant
+                  assert row["partial"] == (case.topic_supported is False), row["input"]
                   assert row["shown"] == case.first_reply, row["input"]
                   assert row["expanded"] == case.hybrid, row["input"]
           PY

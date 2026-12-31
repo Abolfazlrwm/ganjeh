@@ -182,6 +182,7 @@ def main() -> None:
             "screening": {
                 "neighbors": pilot_search.RULE.neighbors,
                 "minimum_gap": pilot_search.RULE.minimum_gap,
+                "topic": "The isolated qualifier must independently favor the same passage.",
                 "hybrid": "All hits if every suggestion button is pressed; not observed clicks.",
             },
             "measurement": "Re-embed all passages per search. No storage or network latency.",
