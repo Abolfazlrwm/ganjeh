@@ -41,8 +41,9 @@ Do not use a change of host as a before/after test of a ranking rule.
 Bare identifiers bypass the model. Tagged and date-filtered searches, queries
 longer than 512 characters, and archives over 96 chunks or 8,192 characters of
 indexed text use BM25 alone. The limit applies to the whole archive, never a
-sample. A busy model, a failed initial scan or a six-second deadline leaves
-keyword results intact. Timing out does not stop an active CPU call.
+sample. If the model is busy, fails or exceeds six seconds, the pilot uses
+keyword hits and checks the requested detail against the passages already
+read for that search. Timing out does not stop an active CPU call.
 
 When BM25 finds nothing and the best cosine is below 0.82, the bot offers
 suggestions instead of printing notes. It also checks whether several notes
@@ -57,7 +58,7 @@ can still defer useful synonyms or miss a subject change. See the
 [paired results](../../eval/README.md#does-the-note-cover-the-subject).
 A list made entirely of vector hits is labeled as suggestions.
 
-The last check compares short Persian phrases against this account's current
+The pilot also compares short Persian phrases against this account's current
 passages. A recognized spelling or synonym needs a second concept in the same
 clause. The pilot ranks matching passages with the existing vectors, even if
 they missed the first five. It does not change saved text or the index.
@@ -69,6 +70,15 @@ Mirror directions assume a left-hand-drive vehicle. The pilot can match
 phrase disables that inference. An opposite-side match alone is not a source
 for `/ask`. These are [limited phrasing rules](../../eval/README.md#persian-wording-and-colloquial-forms),
 not a general Persian paraphrase model.
+
+After ranking, the pilot looks for the [requested detail](../../eval/README.md#does-the-passage-contain-the-answer)
+in the passage it would show. For `قیمت کتاب فیزیک`, a note about the book
+without a price cannot borrow a price from another note. A duration is not a
+start time. The check can also distinguish a conflicting qualifier, such as
+the east and west wings of a building. It does not reorder surviving hits,
+call another model or run on verified identifiers. These are narrow Persian
+rules: an implicit answer can be missed, and a matching unit alone does not
+prove that a value belongs to the right object.
 
 For an uncertain search, `نمایش پیشنهادهای نزدیک` opens the list once within
 five minutes. The bot reads the referenced passages again, without a second

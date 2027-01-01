@@ -8,6 +8,7 @@ from pathlib import Path
 from eval.compare_notebooks import (
     Result,
     choose_floor,
+    evidence_changes,
     load,
     metrics,
     paired_changes,
@@ -38,7 +39,7 @@ def test_notebooks_have_separate_targets_and_questions() -> None:
 
 def test_topic_notebooks_are_disjoint_from_the_older_archives() -> None:
     older = ["dev", "test", "pilot"]
-    for split, size in (("contrasts", 24), ("subjects", 30), ("wording", 28)):
+    for split, size in (("contrasts", 24), ("subjects", 30), ("wording", 28), ("details", 32)):
         hashes = {}
         docs, queries = load(split, hashes)
         assert len(docs) == size
@@ -112,6 +113,29 @@ def test_counts_kinds_of_questions_separately_and_keeps_losses() -> None:
     assert stats["multiple"] == 1 and stats["all_expected_shown"] == 0
     assert stats["absent"] == stats["empty_when_absent"] == 1
     assert metrics(rows, "hybrid")["empty_when_absent"] == 0
+
+
+def test_evidence_counts_losses_even_when_top_one_totals_are_flat() -> None:
+    rows = [
+        Result("multiple", ["a", "b"], [], [], ["a", "b"], 0.8, evidence=["b"]),
+        Result("paraphrase", ["a"], [], [], ["a"], 0.9, wording=["c"], evidence=[]),
+        Result("control", ["a"], [], [], ["a"], 0.9, evidence=[]),
+        Result("control", ["c"], [], [], ["b", "c"], 0.7, evidence=["c"]),
+        Result("absent", [], [], [], ["d"], 0.8, evidence=[]),
+        Result("absent", [], [], [], ["e"], 0.8, deferred=True, evidence=["e"]),
+    ]
+    assert rows[1].partial and rows[1].expanded == ["c"]
+    assert rows[2].partial and rows[2].expanded == ["a"]
+    assert rows[3].first_reply == rows[3].expanded == ["c"]
+    assert evidence_changes(rows) == {
+        "lost_targets": 2,
+        "lost_at_1": 2,
+        "lost_expanded": 1,
+        "prevented_false": 1,
+        "new_false": 1,
+        "withheld": 3,
+        "filtered": 3,
+    }
 
 
 def test_replay_ranks_like_the_configured_search() -> None:
@@ -355,3 +379,49 @@ def test_wording_on_the_earlier_topic_recording() -> None:
                 assert hits == row.expected
                 changed.extend(hits)
     assert changed == ["mirror"]
+
+
+def test_evidence_table_replays_from_the_same_candidates() -> None:
+    from eval.replay_evidence import FOLDER, totals, verify
+
+    groups = verify(FOLDER / "pilot-evidence.json")
+    table = (FOLDER.parents[1] / "README.md").read_text(encoding="utf-8")
+    labels = {"earlier": "Earlier six", "details": "Missing details", "all": "All seven"}
+    for name, counts in totals(groups).items():
+        changes = counts["evidence_changes"]
+        assert changes["prevented_false"] > 0 and changes["new_false"] == 0
+        assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0
+        for mode, stage in (("before_evidence", "Before"), ("first_reply", "After")):
+            scores = counts[mode]
+            single = scores["single"]
+            false = scores["absent"] - scores["empty_when_absent"]
+            line = (
+                f"| {labels[name]} | {stage} | {false}/{scores['absent']} | "
+                f"{single['hits_at_1']}/{single['queries']} | "
+                f"{single['hits_at_5']}/{single['queries']} |"
+            )
+            assert line in table
+    for rows in groups.values():
+        for row in rows:
+            before = row.before_evidence
+            assert row.first_reply == [key for key in before if key in row.first_reply]
+            if row.evidence == []:
+                assert row.partial and row.expanded == before and before
+            if row.variant == "identifier":
+                assert row.first_reply == before
+
+
+def test_evidence_on_both_archived_cpu_rankings() -> None:
+    from eval.compare_cpu import validate
+    from eval.replay_evidence import FOLDER, replay
+
+    pairs = json.loads((FOLDER / "pilot-cpu.json").read_bytes())
+    for run, filename in (
+        (pairs["original"][1], "pilot-legacy-vnni.rankings.json"),
+        (pairs["precision_only"][0], "pilot-precise-avx2.rankings.json"),
+    ):
+        _, groups = validate(run, (FOLDER / filename).read_bytes())
+        checked = [case for name, rows in groups.items() for case in replay(name, rows)]
+        changes = evidence_changes(checked)
+        assert changes["prevented_false"] > 0 and changes["new_false"] == 0
+        assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0

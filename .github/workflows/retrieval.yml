@@ -159,6 +159,10 @@ jobs:
               probe = report[name]["batch_probe"]
               assert probe["passages"] == report[name]["documents"]
               assert 0 <= probe["changed"] <= probe["passages"]
+              changes = report[name]["evidence_changes"]
+              for key in ("lost_targets", "lost_at_1", "lost_expanded", "new_false"):
+                  assert not changes[key], (name, key, changes[key])
+          assert report["details"]["evidence_changes"]["prevented_false"] > 0
           control = Path("report.control.json")
           if control.exists() and not report["x64_quant_precision"]:
               original = json.loads(control.read_bytes())

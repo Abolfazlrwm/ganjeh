@@ -15,7 +15,7 @@ _BOUNDARY = re.compile(
 _FILLERS = frozenset("برا توی روی واسه ایا بودیم داریم داره داری میکنه میشه هستش".split())
 
 
-def _close_spelling(word: str, term: str, *, minimum: int = 4) -> bool:
+def close_spelling(word: str, term: str, *, minimum: int = 4) -> bool:
     """Allow one edit or adjacent swap, but not on codes or short words."""
     if min(len(word), len(term)) < minimum or abs(len(word) - len(term)) > 1:
         return False
@@ -48,7 +48,7 @@ def missing_topic(query: str, leading: str, alternatives: Sequence[str]) -> str 
         for group in groups[anchor + 1 :]
         if len(group[0]) >= 3
         and terms.isdisjoint(group)
-        and not any(_close_spelling(group[0], term) for term in terms)
+        and not any(close_spelling(group[0], term) for term in terms)
     ]
     if not 1 <= len(missing) <= 3:
         return None
@@ -83,6 +83,6 @@ def competing_topic(query: str, leading: str, alternatives: Sequence[str]) -> st
     places = {slot for slot, value in _slots(phrase) if value == word}
     for slot, other in _slots(leading):
         # At an aligned position even a three-letter word may contain a typo.
-        if slot in places and not _close_spelling(word, other, minimum=3):
+        if slot in places and not close_spelling(word, other, minimum=3):
             return topic
     return None

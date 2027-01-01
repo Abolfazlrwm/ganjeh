@@ -528,6 +528,68 @@ expanded list or partial-match warning fail the comparison. A score change
 alone does not fail it. `gained_targets` and `lost_targets` are directional,
 from the first file to the second. The report keeps both, not just the net.
 
+### Does the passage contain the answer?
+
+A note saying where I bought a book does not tell me what I paid. The pilot
+checks the passages left after wording matches and preserves their order.
+If none supports the requested detail, the original list moves behind the
+suggestions button. `/ask` cannot cite those passages. This check needs no
+extra model call or change to the cosine threshold.
+
+The [missing details notebook](notebooks/details.jsonl) has 32 notes. Each
+has a control, a paraphrase and a question the notebook cannot answer.
+The inputs were [committed before the implementation](https://github.com/Abolfazlrwm/ganjeh/commit/0c908da455bd5d65a67eaa7471cf1bacefd0c955).
+All seven notebooks are synthetic and single-author. I inspected examples
+while developing the rule. This is a regression check, not an independent
+estimate of user search quality.
+
+[CPU run](https://github.com/Abolfazlrwm/ganjeh/actions/runs/53205504079) · [Summary](results/notebooks/pilot-evidence.json) · [Rankings](results/notebooks/pilot-evidence.rankings.json)
+
+Each pair compares the same ranked candidates on one AMD EPYC 7763
+runner. A false reply means any note appeared immediately for a question with
+no target. Rank 1 and top 5 count only single-target queries, before opening
+suggestions. The last pair pools the first two.
+
+| Notebook | Check | False replies | Rank 1 | Top 5 |
+|---|---|---:|---:|---:|
+| Earlier six | Before | 82/148 | 323/440 | 378/440 |
+| Earlier six | After | 33/148 | 327/440 | 378/440 |
+| Missing details | Before | 24/32 | 63/64 | 63/64 |
+| Missing details | After | 6/32 | 63/64 | 63/64 |
+| All seven | Before | 106/180 | 386/504 | 441/504 |
+| All seven | After | 39/180 | 390/504 | 441/504 |
+
+No previously visible target was lost. All four multi-target requests still
+showed every target. Opening every suggestion would show notes on
+179 of 180 absent queries and find 457 of 504 single targets. That is a
+counterfactual, not a click rate. The check changes what appears unprompted;
+it does not make the original candidates correct.
+
+One of the six false replies on the new notebook was a yogurt recipe for
+a question about the oven temperature for croissants. Both mention degrees,
+but the unit says nothing about what was measured. Asking who borrowed an
+instrument case still needed the suggestions button to find the right note.
+
+The job also compared 388 searches on each of the Telegram and Bale routes
+against the recorded lists, including the warnings and expanded results.
+The job used PostgreSQL and Redis but simulated message delivery. The two
+routes are not independent samples.
+
+`before_evidence` reconstructs the previous first reply. A missing `evidence`
+field keeps it, an empty list defers it, and a nonempty list records the
+retained IDs. The job fails if a previous target disappears from the first
+or expanded list, a correct first hit is lost or a new false reply appears.
+To check the input and ranking hashes, recompute all evidence decisions and
+recount the table without a model, run from the repository root:
+
+```sh
+PYTHONPATH=core/src python -m eval.replay_evidence
+```
+
+For a new model run choose **Compare retrieval models**, `suite=notebooks`,
+`model=pilot-e5-small` and leave `pilot_control` off. Compare the two modes
+within that run. CPU and batch differences still apply.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

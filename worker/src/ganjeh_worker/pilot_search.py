@@ -19,6 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ganjeh_core.db.models import Chunk
 from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
 from ganjeh_core.search.confidence import Separation
+from ganjeh_core.search.evidence import supported_positions
 from ganjeh_core.search.finglish import respell_for_vectors, respelling_terms
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import rank_vectors
@@ -255,6 +256,20 @@ def search_with_wording(
     return raw, prior, page
 
 
+def check_evidence(
+    query: str, keyword: list[ChunkHit], passages: list[Passage], page: SearchPage
+) -> SearchPage:
+    if not page.hits or any(hit.exact for hit in keyword):
+        return page
+    by_chunk = {p.chunk_id: p.text for p in passages}
+    positions = supported_positions(query, [by_chunk[h.chunk_id] for h in page.hits])
+    if positions is None or len(positions) == len(page.hits):
+        return page
+    if not positions:
+        return SearchPage([], suggestions=page.hits, topic_supported=False)
+    return SearchPage([page.hits[i] for i in positions])
+
+
 class PilotSearch(PgSearch):
     async def search_page(
         self,
@@ -282,11 +297,12 @@ class PilotSearch(PgSearch):
                 margin=self.vector_margin,
                 floor=self.fallback_min_cosine,
             )
-            return page
+            return check_evidence(query, keyword, passages, page)
 
         if passages and (page := await _on_cpu(retrieve)) is not None:
             return page
-        return SearchPage(rrf_fuse(keyword, [], limit=limit))
+        fallback = SearchPage(rrf_fuse(keyword, [], limit=limit))
+        return check_evidence(query, keyword, passages, fallback) if passages else fallback
 
     async def vector(
         self,

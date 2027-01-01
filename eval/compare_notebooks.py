@@ -23,7 +23,7 @@ if TYPE_CHECKING:
     from ganjeh_core.providers.embeddings import EmbeddingProvider
 
 HERE = Path(__file__).parent
-PAIRED = ("contrasts", "subjects", "wording")
+PAIRED = ("contrasts", "subjects", "wording", "details")
 
 
 @dataclass
@@ -38,6 +38,7 @@ class Result:
     deferred: bool | None = None
     topic_supported: bool | None = None
     wording: list[str] | None = None  # None: unchanged, []: opposite side only.
+    evidence: list[str] | None = None  # Ordered subset, [] for suggestions only.
 
     @property
     def before_topic(self) -> list[str]:
@@ -48,15 +49,21 @@ class Result:
         return [] if self.deferred else self.hybrid
 
     @property
-    def first_reply(self) -> list[str]:
+    def before_evidence(self) -> list[str]:
         return self.before_wording if self.wording is None else self.wording
 
     @property
+    def first_reply(self) -> list[str]:
+        return self.before_evidence if self.evidence is None else self.evidence
+
+    @property
     def expanded(self) -> list[str]:
-        return self.wording or self.hybrid
+        return self.evidence or self.wording or self.hybrid
 
     @property
     def partial(self) -> bool:
+        if self.evidence is not None:
+            return not self.evidence
         return self.topic_supported is False if self.wording is None else not self.wording
 
     def withhold(self, floor: float | None) -> bool:
@@ -135,6 +142,30 @@ def metrics(rows: list[Result], mode: str, floor: float | None = None) -> dict:
         "empty_when_absent": empty,
         "multiple": multiple,
         "all_expected_shown": complete,
+    }
+
+
+def evidence_changes(rows: list[Result]) -> dict[str, int]:
+    lost = lost_first = expanded_lost = prevented = introduced = 0
+    for row in rows:
+        before, after = row.before_evidence, row.first_reply
+        targets = set(row.expected)
+        lost += len(targets.intersection(before).difference(after))
+        lost_first += bool(targets.intersection(before[:1]).difference(after[:1]))
+        expanded_lost += len(
+            targets.intersection(row.wording or row.hybrid).difference(row.expanded)
+        )
+        if not targets:
+            prevented += bool(before) and not after
+            introduced += not before and bool(after)
+    return {
+        "lost_targets": lost,
+        "lost_at_1": lost_first,
+        "lost_expanded": expanded_lost,
+        "prevented_false": prevented,
+        "new_false": introduced,
+        "withheld": sum(row.evidence == [] for row in rows),
+        "filtered": sum(bool(row.evidence) for row in rows),
     }
 
 
@@ -234,7 +265,7 @@ def replay(
         lookup = is_lookup(prompt)
         topic_supported = None
         deferred = None
-        wording = None
+        wording = evidence = None
         if on_demand is None or lookup:
             raw = [] if lookup else vectors(prompt)
             hybrid = ranked(keyword, raw)
@@ -257,6 +288,9 @@ def replay(
             hybrid = [labels[hit.item_id] for hit in page.hits or page.suggestions]
             if reviewed is not page:
                 wording = [labels[hit.item_id] for hit in reviewed.hits]
+            checked = pilot_search.check_evidence(prompt, keyword, passages, reviewed)
+            if checked is not reviewed:
+                evidence = [labels[hit.item_id] for hit in checked.hits]
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
             # Vector-only is a separate control, outside the timed hybrid lookup.
@@ -279,6 +313,7 @@ def replay(
             deferred,
             topic_supported,
             wording,
+            evidence,
         )
         if on_demand is not None:
             # Score the previous policy outside the timer, without a second document pass.
@@ -296,11 +331,12 @@ def replay(
             assert [labels[h.item_id] for h in prior.hits or prior.suggestions] == hybrid
             if not lookup:
                 assert [labels[h.item_id] for h in page.hits] == result.before_wording
-                assert [labels[h.item_id] for h in reviewed.hits] == result.first_reply
+                assert [labels[h.item_id] for h in reviewed.hits] == result.before_evidence
+                assert [labels[h.item_id] for h in checked.hits] == result.first_reply
                 assert [
-                    labels[h.item_id] for h in reviewed.hits or reviewed.suggestions
+                    labels[h.item_id] for h in checked.hits or checked.suggestions
                 ] == result.expanded
-                assert (reviewed.topic_supported is False) == result.partial
+                assert (checked.topic_supported is False) == result.partial
         rows.append(result)
     return rows, {
         "index_ms": index_ms,
@@ -365,6 +401,8 @@ def notebook_report(
             summary[split]["batch_probe"] = batch_probe(provider, [c.text for c in index.chunks])
             summary[split]["before_topic"] = metrics(rows, "before_topic")
             summary[split]["before_wording"] = metrics(rows, "before_wording")
+            summary[split]["before_evidence"] = metrics(rows, "before_evidence")
+            summary[split]["evidence_changes"] = evidence_changes(rows)
             summary[split]["first_reply"] = metrics(rows, "first_reply")
             summary[split]["expanded"] = metrics(rows, "expanded")
             summary[split]["wording_matches"] = sum(bool(row.wording) for row in rows)

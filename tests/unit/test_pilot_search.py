@@ -310,3 +310,32 @@ def test_verified_code_takes_precedence_over_a_phrase() -> None:
         floor=0.82,
     )
     assert after == before and after.hits[0].item_id == 1
+
+
+def test_evidence_only_uses_the_passage_that_would_be_cited() -> None:
+    query = "قیمت چراغ مطالعه"
+    passages = [
+        search.Passage(10, 4, "چراغ مطالعه روی میز است."),
+        search.Passage(11, 4, "چراغ مطالعه ۶۰۰ هزار تومان بود."),
+        search.Passage(12, 5, "چراغ مطالعه دویست تومان بود."),
+        search.Passage(13, 6, "چراغ مطالعه ۸۰۰ هزار تومان است."),
+    ]
+    keyword = [ChunkHit(10, 4, 3.0), ChunkHit(13, 6, 2.0), ChunkHit(12, 5, 1.0)]
+    hits = search.rrf_fuse(keyword, [], limit=3)
+    page = search.check_evidence(query, keyword, passages, search.SearchPage(hits))
+    assert page.hits == hits[1:] and not page.suggestions
+    first = search.SearchPage(hits[:1])
+    partial = search.check_evidence(query, keyword, passages, first)
+    assert not partial.hits and partial.suggestions == first.hits
+    assert partial.topic_supported is False
+    assert search.check_evidence(query, keyword, passages, partial) is partial
+
+
+def test_evidence_cannot_override_a_verified_identifier_or_restore_hidden_hits() -> None:
+    query = "قیمت کتاب ۴۸۲۱"
+    keyword = [ChunkHit(7, 2, 3.0, exact=True)]
+    page = search.SearchPage(search.rrf_fuse(keyword, [], limit=5))
+    passages = [search.Passage(7, 2, "کتاب شماره ۴۸۲۱ را پس دادم.")]
+    assert search.check_evidence(query, keyword, passages, page) is page
+    hidden = search.SearchPage([], suggestions=page.hits)
+    assert search.check_evidence("کتاب", [], passages, hidden) is hidden
