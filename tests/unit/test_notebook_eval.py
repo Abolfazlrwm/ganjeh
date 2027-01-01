@@ -379,3 +379,49 @@ def test_wording_on_the_earlier_topic_recording() -> None:
                 assert hits == row.expected
                 changed.extend(hits)
     assert changed == ["mirror"]
+
+
+def test_evidence_table_replays_from_the_same_candidates() -> None:
+    from eval.replay_evidence import FOLDER, totals, verify
+
+    groups = verify(FOLDER / "pilot-evidence.json")
+    table = (FOLDER.parents[1] / "README.md").read_text(encoding="utf-8")
+    labels = {"earlier": "Earlier six", "details": "Missing details", "all": "All seven"}
+    for name, counts in totals(groups).items():
+        changes = counts["evidence_changes"]
+        assert changes["prevented_false"] > 0 and changes["new_false"] == 0
+        assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0
+        for mode, stage in (("before_evidence", "Before"), ("first_reply", "After")):
+            scores = counts[mode]
+            single = scores["single"]
+            false = scores["absent"] - scores["empty_when_absent"]
+            line = (
+                f"| {labels[name]} | {stage} | {false}/{scores['absent']} | "
+                f"{single['hits_at_1']}/{single['queries']} | "
+                f"{single['hits_at_5']}/{single['queries']} |"
+            )
+            assert line in table
+    for rows in groups.values():
+        for row in rows:
+            before = row.before_evidence
+            assert row.first_reply == [key for key in before if key in row.first_reply]
+            if row.evidence == []:
+                assert row.partial and row.expanded == before and before
+            if row.variant == "identifier":
+                assert row.first_reply == before
+
+
+def test_evidence_on_both_archived_cpu_rankings() -> None:
+    from eval.compare_cpu import validate
+    from eval.replay_evidence import FOLDER, replay
+
+    pairs = json.loads((FOLDER / "pilot-cpu.json").read_bytes())
+    for run, filename in (
+        (pairs["original"][1], "pilot-legacy-vnni.rankings.json"),
+        (pairs["precision_only"][0], "pilot-precise-avx2.rankings.json"),
+    ):
+        _, groups = validate(run, (FOLDER / filename).read_bytes())
+        checked = [case for name, rows in groups.items() for case in replay(name, rows)]
+        changes = evidence_changes(checked)
+        assert changes["prevented_false"] > 0 and changes["new_false"] == 0
+        assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0
