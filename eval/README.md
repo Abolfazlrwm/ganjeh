@@ -441,6 +441,93 @@ The test p95 here was 607.117316 ms excluding database and messenger latency.
 Replaying the wording rule against the older frozen lists changes only the
 mirror lookup. The recorded comparisons are checked in the notebook unit tests.
 
+### Reproducibility across CPUs
+
+The pilot uses one pinned E5 Small int8 graph. A file checksum does not tell
+us which CPU instructions ran it. On some x86 processors a multiply-add can
+saturate before the sum reaches its final width. ONNX Runtime has an
+[x64 precision option](https://github.com/microsoft/onnxruntime/blob/v1.32.0/include/onnxruntime/core/session/onnxruntime_session_options_config_keys.h#L297-L301)
+for this case. The pilot requests it unless all cores report the features
+needed for the native AVX-512 VNNI path. The other providers are unchanged.
+
+The six notebooks contain 592 synthetic, single-author searches. They have
+been used for development. This measures repeatability, not how well the bot
+serves real users. A difference means the two hosts disagreed on one query.
+Columns overlap; lower counts do not imply better answers.
+
+The first pair ([7763](https://github.com/Abolfazlrwm/ganjeh/actions/runs/53082533549),
+[9V74](https://github.com/Abolfazlrwm/ganjeh/actions/runs/53082533424)) changed only the session option. Both controls
+reproduced their earlier raw rankings byte for byte. The 7763 changed; the
+9V74 produced the same scores with either option. On that runner the test
+notebook p95 went from 309.54613 to 605.069528 ms when the conversion was
+requested. This is why the pilot keeps native VNNI where available. The
+option explains much of the drift, not every remaining score difference.
+
+| Settings | Answer or defer | First item | First reply | Expanded | Either list or warning |
+|---|---:|---:|---:|---:|---:|
+| Original | 31 | 54 | 244 | 305 | 306 |
+| Precision on both | 6 | 7 | 48 | 70 | 72 |
+
+First reply and expanded compare ordered note IDs. Expanded assumes every
+suggestion button is pressed. A change of top item includes an empty list
+becoming nonempty or the reverse. The older count of 315 differences was
+measured **before** the wording check, not on what the user saw.
+
+The quality counts below pool all six synthetic notebooks, including the
+development set. There are 440 single-target cases, 148 absent queries and
+four multi-note requests. All four returned every target in both modes. A
+false reply is any immediate note shown for an absent query. Timing covers
+on-demand search, not storage, messaging or a cold start.
+
+| CPU | Settings | Rank 1 of 440 | Top 5 of 440 | False replies of 148 | Test p95 (ms) |
+|---|---|---:|---:|---:|---:|
+| 7763 | Original | 315 | 371 | 78 | 599.968363 |
+| 9V74 | Original | 323 | 380 | 83 | 309.54613 |
+| 7763 | Precision on both | 323 | 378 | 82 | 752.114791 |
+| 9V74 | Precision on both | 323 | 380 | 83 | 605.069528 |
+
+On the 7763, protection recovered 14 targets but lost seven. It prevented
+two false replies and introduced six. The setting trades latency and some
+abstentions for closer agreement with VNNI. It is not bitwise reproducibility.
+The pilot still uses batches of eight with the same weights and cutoffs.
+
+Two other jobs ([first](https://github.com/Abolfazlrwm/ganjeh/actions/runs/53084370534),
+[repeat](https://github.com/Abolfazlrwm/ganjeh/actions/runs/53084370976)) both received a Xeon 6973P-C.
+They test repeats on one CPU model, not transfer between architectures. Each
+mode reproduced its rankings exactly. Rotating the passages in each notebook
+by one position and restoring their order changed 80 of 238 vectors in
+batches of eight, but none with individual inference. The probe is outside
+the search timer. Single-passage top-five hits fell from 380 to 374 of 440
+(13 lost, seven gained). False replies stayed at 83 of 148. We rejected
+that change: it missed the lower top-five count of the protected pair, 378.
+Batch composition can still affect a note's vector when the archive changes.
+
+[Run summaries](results/notebooks/pilot-cpu.json) retain the original
+`rankings_sha256` values. Identical rankings share one file. To verify the
+hashes, target order and metrics and recount the differences, run from the
+repository root with Python 3.12 or newer. No model or service is needed:
+
+```sh
+PYTHONPATH=core/src python -m eval.compare_cpu
+```
+
+For fresh evidence, run **Compare retrieval models** with `suite=notebooks`,
+`model=pilot-e5-small` and `pilot_control=true` twice. Each job downloads the
+model once and runs both settings in separate processes. Keep each report
+next to its rankings. Compare the two jobs and check the reported CPUs;
+two identical hosts are not a cross-CPU experiment.
+
+```sh
+export PYTHONPATH=core/src
+python -m eval.compare_cpu a/report.control.json a/report.json --control
+python -m eval.compare_cpu a/report.json b/report.json
+```
+
+Add `--require-identical-replies` to make any difference in the direct list,
+expanded list or partial-match warning fail the comparison. A score change
+alone does not fail it. `gained_targets` and `lost_targets` are directional,
+from the first file to the second. The report keeps both, not just the net.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

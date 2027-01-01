@@ -108,7 +108,7 @@ def test_loading_is_offline_and_only_the_model_is_cached(monkeypatch, tmp_path):
             search.MODEL,
             model_path=str(tmp_path),
             threads=1,
-            batch_size=search.DOCUMENT_BATCH,
+            batch_size=8,
             x64_quant_precision=True,
         )
         search.model(control=True)

@@ -158,8 +158,11 @@ jobs:
           for name in ("dev", "test", "pilot", *PAIRED):
               probe = report[name]["batch_probe"]
               assert probe["passages"] == report[name]["documents"]
-              if DOCUMENT_BATCH == 1:
-                  assert probe["changed"] == 0, name
+              assert 0 <= probe["changed"] <= probe["passages"]
+          control = Path("report.control.json")
+          if control.exists() and not report["x64_quant_precision"]:
+              original = json.loads(control.read_bytes())
+              assert original["rankings_sha256"] == report["rankings_sha256"], "Native VNNI drift"
           frozen = json.loads(Path("eval/results/notebooks/pilot-e5-small-qint8.json").read_text())
           rankings = json.loads(Path("report.rankings.json").read_text())
           suggested = choose_floor([Result(**row) for row in rankings["dev"]])

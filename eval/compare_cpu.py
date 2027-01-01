@@ -9,7 +9,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
-from eval.compare_notebooks import PAIRED, Result, load, metrics
+from eval.compare_notebooks import HERE, PAIRED, Result, load, metrics
 
 SPLITS = ("dev", "test", "pilot", *PAIRED)
 FIXED = (
@@ -24,6 +24,7 @@ FIXED = (
     "vector_margin",
     "fallback_floor",
     "screening",
+    "architecture",
     "python",
     "fastembed",
     "onnxruntime",
@@ -33,11 +34,16 @@ FIXED = (
 )
 
 
-def read_run(path: Path) -> tuple[dict, dict[str, list[Result]]]:
-    report = json.loads(path.read_bytes())
-    raw = path.with_suffix(".rankings.json").read_bytes()
+type Recording = tuple[dict, dict[str, list[Result]]]
+
+
+def read_run(path: Path) -> Recording:
+    return validate(json.loads(path.read_bytes()), path.with_suffix(".rankings.json").read_bytes())
+
+
+def validate(report: dict, raw: bytes) -> Recording:
     if hashlib.sha256(raw).hexdigest() != report["rankings_sha256"]:
-        raise ValueError(f"Rankings do not match {path}")
+        raise ValueError(f"Rankings do not match run {report['run_id']}")
     records = json.loads(raw)
     if set(records) != set(SPLITS):
         raise ValueError("Expected every pilot notebook")
@@ -97,21 +103,30 @@ def differences(left: list[Result], right: list[Result]) -> Counter[str]:
     return counts
 
 
-def compare(left: Path, right: Path, *, control: bool = False) -> dict:
-    old, a = read_run(left)
-    new, b = read_run(right)
+def compare(left: Recording, right: Recording, *, control: bool = False) -> dict:
+    old, a = left
+    new, b = right
     fixed = FIXED
+    if ("cpu_policy" in old) != ("cpu_policy" in new):
+        raise ValueError("Incompatible CPU experiments")
     if control:
         fixed += ("cpu", "cpu_flags", "commit", "run_id", "run_attempt")
+        candidate = (
+            new["cpu_policy"] == "native-vnni-or-precise"
+            if "cpu_policy" in new
+            else new.get("x64_quant_precision") is True
+        )
         if (
-            old.get("cpu_policy") != "legacy"
+            old.get("cpu_policy", "legacy") != "legacy"
             or old["batch_size"] != 8
-            or old["x64_quant_precision"] is not False
-            or new.get("cpu_policy") != "native-vnni-or-precise"
+            or old.get("x64_quant_precision") is not False
+            or not candidate
         ):
             raise ValueError("Expected the original CPU settings first and the pilot second")
     else:
-        fixed += ("batch_size", "cpu_policy")
+        # The first experiment forced the same session setting on both hosts.
+        mode = "cpu_policy" if "cpu_policy" in old else "x64_quant_precision"
+        fixed += ("batch_size", mode)
         if (old["run_id"], old.get("run_attempt")) == (new["run_id"], new.get("run_attempt")):
             raise ValueError("Expected independent runs")
     for field in fixed:
@@ -121,7 +136,11 @@ def compare(left: Path, right: Path, *, control: bool = False) -> dict:
     totals: Counter[str] = Counter()
     for counts in groups.values():
         totals.update(counts)
+    scope = "same_cpu_model" if old["cpu"] == new["cpu"] else "different_cpus"
+    if control:
+        scope = "same_run"
     return {
+        "scope": scope,
         "runs": [
             {key: report[key] for key in ("run_id", "cpu", "batch_size", "x64_quant_precision")}
             for report in (old, new)
@@ -131,14 +150,43 @@ def compare(left: Path, right: Path, *, control: bool = False) -> dict:
     }
 
 
+def recorded() -> dict:
+    folder = HERE / "results" / "notebooks"
+    runs = json.loads((folder / "pilot-cpu.json").read_bytes())
+    # Identical CPU controls share the original ranking file, including old replays.
+    by_digest = {}
+    for path in folder.glob("pilot-*.rankings.json"):
+        raw = path.read_bytes()
+        by_digest[hashlib.sha256(raw).hexdigest()] = raw
+    comparisons = {}
+    for name, (first, second) in runs.items():
+        if first["commit"] != second["commit"]:
+            raise ValueError(f"Expected independent runs on the same commit: {name}")
+        comparisons[name] = compare(
+            validate(first, by_digest[first["rankings_sha256"]]),
+            validate(second, by_digest[second["rankings_sha256"]]),
+        )
+    return comparisons
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("left", type=Path)
-    parser.add_argument("right", type=Path)
+    parser.add_argument(
+        "reports",
+        type=Path,
+        nargs="*",
+        help="Two run summaries, or omit to replay the recorded pairs",
+    )
     parser.add_argument("--control", action="store_true", help="Compare modes on the same runner")
     parser.add_argument("--require-identical-replies", action="store_true")
     args = parser.parse_args()
-    report = compare(args.left, args.right, control=args.control)
+    if not args.reports and not args.control and not args.require_identical_replies:
+        print(json.dumps(recorded(), indent=2))
+        return
+    if len(args.reports) != 2:
+        parser.error("Pass two reports to compare")
+    left, right = args.reports
+    report = compare(read_run(left), read_run(right), control=args.control)
     print(json.dumps(report, indent=2))
     if args.require_identical_replies and report["totals"]["any_visible"]:
         raise SystemExit("Pilot replies differ")

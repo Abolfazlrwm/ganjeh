@@ -66,7 +66,7 @@ def test_do_not_compare_a_modified_recording_or_a_run_with_itself(tmp_path):
     folder = Path(__file__).parents[2] / "eval" / "results" / "notebooks"
     original = folder / "pilot-wording.json"
     with pytest.raises(ValueError, match="independent runs"):
-        compare(original, original)
+        compare(read_run(original), read_run(original))
     report = tmp_path / "report.json"
     report.write_bytes(original.read_bytes())
     report.with_suffix(".rankings.json").write_text(json.dumps({}))
@@ -84,3 +84,32 @@ def test_batch_probe_compares_the_same_passage_after_rotation():
     ]
     assert batch_probe(encoder, ["a", "b", "c"]) == {"changed": 1, "passages": 3}
     assert encoder.embed_documents.call_args.args == (["b", "c", "a"],)
+
+
+def test_cpu_experiment_replays_both_the_decisions_and_the_ranking_changes():
+    from eval.compare_cpu import recorded
+
+    comparisons = recorded()
+    baseline = comparisons["original"]["totals"]
+    protected = comparisons["precision_only"]["totals"]
+    for name in ("original", "precision_only"):
+        assert comparisons[name]["scope"] == "different_cpus"
+    for name in ("repeat_batches", "repeat_single"):
+        assert comparisons[name]["scope"] == "same_cpu_model"
+        assert comparisons[name]["totals"]["any_visible"] == 0
+    for arm in comparisons.values():
+        assert arm["totals"]["queries"] == baseline["queries"]
+        assert arm["totals"]["keyword"] == 0
+    assert baseline["before_wording"] == 315
+    assert baseline["first_reply"] == 244
+    assert protected["first_reply"] == 48
+    assert protected["answer_decision"] == 6
+    assert protected["any_visible"] > 0
+
+
+def test_do_not_attribute_a_graph_change_to_cpu_hardware():
+    original = Path(__file__).parents[2] / "eval" / "results" / "notebooks" / "pilot-wording.json"
+    metadata, rows = read_run(original)
+    other = dict(metadata, graph_sha256="different", run_id="other")
+    with pytest.raises(ValueError, match="graph_sha256"):
+        compare((metadata, rows), (other, rows))

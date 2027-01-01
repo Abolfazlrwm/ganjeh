@@ -31,6 +31,13 @@ It neither calls an embedding service nor writes vectors to storage. Existing
 notes need no reindex. This is still server-side processing, not end-to-end
 encryption.
 
+The pinned graph targets AVX-512 VNNI. The pilot checks the flags common to
+all cores. Where native support is missing or unknown it requests ONNX
+Runtime's x64 precision option. It does not change the index or need another
+model download. [CPU replays](../../eval/README.md#reproducibility-across-cpus)
+still show some ranking differences, and the protected path can be slower.
+Do not use a change of host as a before/after test of a ranking rule.
+
 Bare identifiers bypass the model. Tagged and date-filtered searches, queries
 longer than 512 characters, and archives over 96 chunks or 8,192 characters of
 indexed text use BM25 alone. The limit applies to the whole archive, never a
