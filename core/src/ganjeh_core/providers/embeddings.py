@@ -143,6 +143,7 @@ class FastEmbedProvider:
                 _registered.add(model)
         self.name = model
         self.batch_size = batch_size
+        self.x64_quant_precision = x64_quant_precision
         if x64_quant_precision is None:
             self._model = TextEmbedding(
                 model_name=model,

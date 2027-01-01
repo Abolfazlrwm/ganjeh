@@ -35,6 +35,8 @@ BUNDLE = Path(__file__).resolve().with_name("e5")
 # Selected on the development notebook for this quantized graph, not E5 base.
 FALLBACK_FLOOR = 0.82
 RULE = Separation(neighbors=10, minimum_gap=0.018)
+VNNI_FLAGS = frozenset({"avx2", "avx512f", "avx512bw", "avx512dq", "avx512vl", "avx512_vnni"})
+DOCUMENT_BATCH = 1
 MAX_CHUNKS = 96
 MAX_CHARS = 8192
 MAX_QUERY = 512
@@ -53,16 +55,32 @@ def bundled() -> bool:
     return (BUNDLE / "onnx/model.onnx").is_file()
 
 
+def cpu_flags() -> frozenset[str]:
+    try:
+        lines = Path("/proc/cpuinfo").read_text(encoding="ascii", errors="replace").splitlines()
+    except OSError:
+        return frozenset()
+    cores = [
+        frozenset(line.partition(":")[2].split()) for line in lines if line.startswith("flags")
+    ]
+    return cores[0].intersection(*cores[1:]) if cores else frozenset()
+
+
 @cache
-def model(*, precise: bool = True) -> FastEmbedProvider:
+def model(*, control: bool = False) -> FastEmbedProvider:
     if not bundled():
         raise FileNotFoundError("Pilot model is not bundled")
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
-    # The VNNI export can saturate intermediate sums on older x86 CPUs.
+    # Older x86 kernels can saturate intermediate sums. Only skip the slower
+    # conversion when every core supports the graph's native VNNI path.
     return FastEmbedProvider(
-        MODEL, model_path=str(BUNDLE), threads=1, batch_size=8, x64_quant_precision=precise
+        MODEL,
+        model_path=str(BUNDLE),
+        threads=1,
+        batch_size=8 if control else DOCUMENT_BATCH,
+        x64_quant_precision=not control and not VNNI_FLAGS.issubset(cpu_flags()),
     )
 
 

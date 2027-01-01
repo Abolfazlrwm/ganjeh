@@ -93,6 +93,7 @@ def test_loading_is_offline_and_only_the_model_is_cached(monkeypatch, tmp_path):
     monkeypatch.setattr(search, "BUNDLE", tmp_path)
     factory = Mock()
     monkeypatch.setattr(search, "FastEmbedProvider", factory)
+    monkeypatch.setattr(search, "cpu_flags", frozenset)
     for name in ("HF_HUB_OFFLINE", "HF_HUB_DISABLE_TELEMETRY", "TOKENIZERS_PARALLELISM"):
         monkeypatch.setenv(name, "unset")
     search.model.cache_clear()
@@ -107,15 +108,45 @@ def test_loading_is_offline_and_only_the_model_is_cached(monkeypatch, tmp_path):
             search.MODEL,
             model_path=str(tmp_path),
             threads=1,
-            batch_size=8,
+            batch_size=search.DOCUMENT_BATCH,
             x64_quant_precision=True,
         )
-        search.model(precise=False)
+        search.model(control=True)
         assert factory.call_args.kwargs["x64_quant_precision"] is False
+        assert factory.call_args.kwargs["batch_size"] == 8
         search.model()
         assert factory.call_count == 2
         assert os.environ["HF_HUB_OFFLINE"] == "1"
         assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
+    finally:
+        search.model.cache_clear()
+
+
+def test_native_vnni_must_be_available_on_every_core(monkeypatch):
+    flags = " ".join(sorted(search.VNNI_FLAGS))
+    read = Mock(return_value=f"flags : {flags}\nflags : {flags} sse\n")
+    monkeypatch.setattr(Path, "read_text", read)
+    assert search.cpu_flags() == search.VNNI_FLAGS
+    read.return_value = f"flags : {flags}\nflags : avx2\n"
+    assert search.cpu_flags() == {"avx2"}
+    read.return_value = "model name : unknown"
+    assert not search.cpu_flags()
+    read.side_effect = FileNotFoundError
+    assert not search.cpu_flags()
+
+
+def test_native_vnni_keeps_the_fast_path(monkeypatch):
+    monkeypatch.setattr(search, "bundled", lambda: True)
+    monkeypatch.setattr(search, "cpu_flags", lambda: search.VNNI_FLAGS)
+    factory = Mock()
+    monkeypatch.setattr(search, "FastEmbedProvider", factory)
+    for name in ("HF_HUB_OFFLINE", "HF_HUB_DISABLE_TELEMETRY", "TOKENIZERS_PARALLELISM"):
+        monkeypatch.setenv(name, "unset")
+    search.model.cache_clear()
+    try:
+        search.model()
+        assert factory.call_args.kwargs["x64_quant_precision"] is False
+        assert factory.call_args.kwargs["batch_size"] == search.DOCUMENT_BATCH
     finally:
         search.model.cache_clear()
 
