@@ -387,34 +387,46 @@ def test_wording_on_the_earlier_topic_recording() -> None:
     assert changed == ["mirror"]
 
 
-def test_evidence_table_replays_from_the_same_candidates() -> None:
+def test_evidence_tables_replay_from_the_same_candidates() -> None:
     from eval.replay_evidence import FOLDER, totals, verify
 
-    groups = verify(FOLDER / "pilot-evidence.json")
     table = (FOLDER.parents[1] / "README.md").read_text(encoding="utf-8")
-    labels = {"earlier": "Earlier six", "details": "Missing details", "all": "All seven"}
-    for name, counts in totals(groups).items():
-        changes = counts["evidence_changes"]
-        assert changes["prevented_false"] > 0 and changes["new_false"] == 0
-        assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0
-        for mode, stage in (("before_evidence", "Before"), ("first_reply", "After")):
-            scores = counts[mode]
-            single = scores["single"]
-            false = scores["absent"] - scores["empty_when_absent"]
-            line = (
-                f"| {labels[name]} | {stage} | {false}/{scores['absent']} | "
-                f"{single['hits_at_1']}/{single['queries']} | "
-                f"{single['hits_at_5']}/{single['queries']} |"
-            )
-            assert line in table
-    for rows in groups.values():
-        for row in rows:
-            before = row.before_evidence
-            assert row.first_reply == [key for key in before if key in row.first_reply]
-            if row.evidence == []:
-                assert row.partial and row.expanded == before and before
-            if row.variant == "identifier":
-                assert row.first_reply == before
+    for filename, check, labels in (
+        (
+            "pilot-evidence.json",
+            "evidence",
+            {"earlier": "Earlier six", "details": "Missing details", "all": "All seven"},
+        ),
+        (
+            "pilot-quantities.json",
+            "quantity",
+            {"earlier": "Earlier seven", "quantities": "Measurements", "all": "All eight"},
+        ),
+    ):
+        groups = verify(FOLDER / filename)
+        baseline = f"before_{check}"
+        for name, counts in totals(groups).items():
+            changes = counts[f"{check}_changes"]
+            assert changes["prevented_false"] > 0 and changes["new_false"] == 0
+            assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0
+            for mode, stage in ((baseline, "Before"), ("first_reply", "After")):
+                scores = counts[mode]
+                single = scores["single"]
+                false = scores["absent"] - scores["empty_when_absent"]
+                line = (
+                    f"| {labels[name]} | {stage} | {false}/{scores['absent']} | "
+                    f"{single['hits_at_1']}/{single['queries']} | "
+                    f"{single['hits_at_5']}/{single['queries']} |"
+                )
+                assert line in table
+        for rows in groups.values():
+            for row in rows:
+                before = getattr(row, baseline)
+                assert row.first_reply == [key for key in before if key in row.first_reply]
+                if getattr(row, check) == []:
+                    assert row.partial and row.expanded == before and before
+                if row.variant == "identifier":
+                    assert row.first_reply == before
 
 
 def test_evidence_on_both_archived_cpu_rankings() -> None:
@@ -456,7 +468,16 @@ def test_measurement_screen_replays_the_original_seven_notebooks() -> None:
     from eval.replay_evidence import FOLDER, replay, verify
 
     prior = verify(FOLDER / "pilot-evidence.json")
-    rows = [row for name, old in prior.items() for row in replay(name, old, quantities=True)]
+    current = verify(FOLDER / "pilot-quantities.json")
+    rows = []
+    for name, original in prior.items():
+        checked = replay(name, original, quantities=True)
+        for saved, recent in zip(checked, current[name], strict=True):
+            # Hosts may disagree on the order, but the same false replies went away.
+            if not saved.expected:
+                was_fixed = bool(saved.before_quantity) and not saved.first_reply
+                assert was_fixed == (bool(recent.before_quantity) and not recent.first_reply)
+        rows.extend(checked)
     changes = evidence_changes(rows, quantity=True)
     assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0
     assert changes["new_false"] == 0 and changes["prevented_false"] > 0

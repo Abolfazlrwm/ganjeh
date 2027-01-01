@@ -75,10 +75,15 @@ After ranking, the pilot looks for the [requested detail](../../eval/README.md#d
 in the passage it would show. For `قیمت کتاب فیزیک`, a note about the book
 without a price cannot borrow a price from another note. A duration is not a
 start time. The check can also distinguish a conflicting qualifier, such as
-the east and west wings of a building. It does not reorder surviving hits,
-call another model or run on verified identifiers. These are narrow Persian
-rules: an implicit answer can be missed, and a matching unit alone does not
-prove that a value belongs to the right object.
+the east and west wings of a building. It skips verified identifiers.
+
+For measurements and counts, the words near the value matter too.
+`دمای فر برای پخت کروسان چند درجه‌ست؟` needs more than a temperature in
+a different recipe. A duration alone is not a calendar date. The check can
+remove hits but cannot add or reorder them. If it defers every remaining hit,
+the button opens only the list that survived the earlier checks. It runs
+on eligible keyword fallback results too, with no new embedding request.
+See the [paired replay](../../eval/README.md#which-object-does-the-number-describe).
 
 For an uncertain search, `نمایش پیشنهادهای نزدیک` opens the list once within
 five minutes. The bot reads the referenced passages again, without a second
