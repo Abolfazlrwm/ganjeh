@@ -199,6 +199,7 @@ def main() -> None:
                 "hybrid": "Unmodified RRF list before wording evidence.",
                 "before_wording": "First reply with separation and topic screening only.",
                 "before_evidence": "Same ranked hits after wording, before checking the requested detail.",
+                "before_quantity": "Same first reply before binding measurements to their subjects.",
                 "expanded": "Results if every suggestion button is pressed, not observed clicks.",
             },
             "measurement": "Re-embed all passages per search. No storage or network latency.",

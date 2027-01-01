@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ganjeh_core.db.models import Chunk
 from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
 from ganjeh_core.search.confidence import Separation
-from ganjeh_core.search.evidence import supported_positions
+from ganjeh_core.search.evidence import screen_positions
 from ganjeh_core.search.finglish import respell_for_vectors, respelling_terms
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import rank_vectors
@@ -256,18 +256,29 @@ def search_with_wording(
     return raw, prior, page
 
 
+def review_evidence(
+    query: str, keyword: list[ChunkHit], passages: list[Passage], page: SearchPage
+) -> tuple[SearchPage, SearchPage]:
+    if not page.hits or any(hit.exact for hit in keyword):
+        return page, page
+    by_chunk = {p.chunk_id: p.text for p in passages}
+    before, after = screen_positions(query, [by_chunk[h.chunk_id] for h in page.hits])
+
+    def page_for(positions: list[int] | None, fallback: SearchPage) -> SearchPage:
+        if positions is None or len(positions) == len(page.hits):
+            return page
+        if not positions:
+            return SearchPage([], suggestions=fallback.hits, topic_supported=False)
+        return SearchPage([page.hits[i] for i in positions])
+
+    eligible = page_for(before, page)
+    return eligible, eligible if before == after else page_for(after, eligible)
+
+
 def check_evidence(
     query: str, keyword: list[ChunkHit], passages: list[Passage], page: SearchPage
 ) -> SearchPage:
-    if not page.hits or any(hit.exact for hit in keyword):
-        return page
-    by_chunk = {p.chunk_id: p.text for p in passages}
-    positions = supported_positions(query, [by_chunk[h.chunk_id] for h in page.hits])
-    if positions is None or len(positions) == len(page.hits):
-        return page
-    if not positions:
-        return SearchPage([], suggestions=page.hits, topic_supported=False)
-    return SearchPage([page.hits[i] for i in positions])
+    return review_evidence(query, keyword, passages, page)[1]
 
 
 class PilotSearch(PgSearch):

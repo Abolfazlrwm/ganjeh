@@ -45,12 +45,12 @@ def validate(report: dict, raw: bytes) -> Recording:
     if hashlib.sha256(raw).hexdigest() != report["rankings_sha256"]:
         raise ValueError(f"Rankings do not match run {report['run_id']}")
     records = json.loads(raw)
-    # The fixed CPU experiment predates the missing-detail notebook.
-    splits = (
-        SPLITS
-        if "before_evidence" in report["screening"]
-        else tuple(name for name in SPLITS if name != "details")
-    )
+    # Older reports predate one or both of the paired detail checks.
+    splits = ("dev", "test", "pilot", "contrasts", "subjects", "wording")
+    if "before_evidence" in report["screening"]:
+        splits += ("details",)
+    if "before_quantity" in report["screening"]:
+        splits = SPLITS
     if set(records) != set(splits):
         raise ValueError("Expected every pilot notebook")
     hashes: dict[str, str] = {}
