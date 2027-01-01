@@ -20,6 +20,10 @@ on:
           - multilingual-e5-base
           - bge-m3
           - pilot-e5-small
+      pilot_control:
+        description: Also measure the pilot without x64 quantization protection on the same CPU
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -92,7 +96,7 @@ jobs:
   pilot:
     if: inputs.model == 'pilot-e5-small'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     services:
       postgres:
         image: pgvector/pgvector:pg17
@@ -130,6 +134,11 @@ jobs:
       - name: Time full on-demand searches on CPU
         id: scores
         run: uv run --no-sync python eval/tune_fusion.py --embedder pilot --suite notebooks --out report.json
+      - name: Measure the same graph without the precision option
+        if: inputs.pilot_control
+        run: >-
+          uv run --no-sync python eval/tune_fusion.py --embedder pilot --suite notebooks
+          --pilot-control --out report.control.json
       - name: Match the visible replies from both bot routes
         env:
           GANJEH_REPLAY_REPORT: replay.json

@@ -155,7 +155,14 @@ def main() -> None:
     parser.add_argument("--revision")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--suite", choices=("v2", "notebooks"), default="v2")
+    parser.add_argument(
+        "--pilot-control",
+        action="store_true",
+        help="Repeat the pilot run without ONNX's x64 precision option",
+    )
     args = parser.parse_args()
+    if args.pilot_control and args.embedder != "pilot":
+        parser.error("--pilot-control requires --embedder pilot")
     if args.revision and not args.embedder.startswith("local:"):
         parser.error("Only local models accept --revision")
     pilot = args.embedder == "pilot"
@@ -168,7 +175,7 @@ def main() -> None:
         with (pilot_search.BUNDLE / "onnx/model.onnx").open("rb") as graph:
             digest = hashlib.file_digest(graph, "sha256").hexdigest()
         start = time.perf_counter()
-        provider = pilot_search.model()
+        provider = pilot_search.model(precise=not args.pilot_control)
         metadata = {
             "model": pilot_search.MODEL,
             "model_revision": pilot_search.REVISION,
@@ -177,6 +184,10 @@ def main() -> None:
             "model_load_seconds": time.perf_counter() - start,
             "fastembed": version("fastembed"),
             "onnxruntime": version("onnxruntime"),
+            "numpy": version("numpy"),
+            "tokenizers": version("tokenizers"),
+            "x64_quant_precision": not args.pilot_control,
+            "run_attempt": os.getenv("GITHUB_RUN_ATTEMPT"),
             "threads": 1,
             "batch_size": provider.batch_size,
             "screening": {
@@ -193,6 +204,11 @@ def main() -> None:
             for line in Path("/proc/cpuinfo").read_text().splitlines():
                 if line.startswith("model name"):
                     metadata["cpu"] = line.partition(":")[2].strip()
+                if line.startswith("flags"):
+                    flags = set(line.partition(":")[2].split())
+                    metadata["cpu_flags"] = sorted(
+                        flags & {"avx2", "avx512f", "avx512_vnni", "avx_vnni"}
+                    )
                     break
     else:
         provider = (

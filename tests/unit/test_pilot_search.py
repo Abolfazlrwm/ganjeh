@@ -104,12 +104,59 @@ def test_loading_is_offline_and_only_the_model_is_cached(monkeypatch, tmp_path):
         (tmp_path / "onnx/model.onnx").touch()
         assert search.model() is search.model()
         factory.assert_called_once_with(
-            search.MODEL, model_path=str(tmp_path), threads=1, batch_size=8
+            search.MODEL,
+            model_path=str(tmp_path),
+            threads=1,
+            batch_size=8,
+            x64_quant_precision=True,
         )
+        search.model(precise=False)
+        assert factory.call_args.kwargs["x64_quant_precision"] is False
+        search.model()
+        assert factory.call_count == 2
         assert os.environ["HF_HUB_OFFLINE"] == "1"
         assert os.environ["HF_HUB_DISABLE_TELEMETRY"] == "1"
     finally:
         search.model.cache_clear()
+
+
+def test_quantization_mode_is_local_to_the_cpu_session(monkeypatch, tmp_path):
+    import sys
+    from types import SimpleNamespace
+
+    from ganjeh_core.providers.embeddings import _quantized_cpu_model
+
+    class CustomEmbedding:
+        @classmethod
+        def add_extra_session_options(cls, options, extra):
+            options.update(extra)
+
+        def __init__(self, **kwargs):
+            assert kwargs["providers"] == ["CPUExecutionProvider"]
+            assert kwargs["local_files_only"] and kwargs["specific_model_path"] == str(tmp_path)
+            self.options = {}
+            session = SimpleNamespace(
+                update=self.options.update,
+                add_session_config_entry=self.options.__setitem__,
+                get_session_config_entry=self.options.get,
+            )
+            self.add_extra_session_options(session, {"arena": True})
+            self.model = SimpleNamespace(get_session_options=lambda: session)
+
+    module = SimpleNamespace(CustomTextEmbedding=CustomEmbedding)
+    monkeypatch.setitem(sys.modules, "fastembed.text.custom_text_embedding", module)
+    precise = _quantized_cpu_model(search.MODEL, str(tmp_path), 1, precise=True)
+    control = _quantized_cpu_model(search.MODEL, str(tmp_path), 1, precise=False)
+    assert precise.options == {"arena": True, "session.x64quantprecision": "1"}
+    assert control.options == {"arena": True, "session.x64quantprecision": "0"}
+
+    def skip_options(instance, **kwargs):
+        instance.model = Mock()
+        instance.model.get_session_options.return_value.get_session_config_entry.return_value = "0"
+
+    monkeypatch.setattr(CustomEmbedding, "__init__", skip_options)
+    with pytest.raises(RuntimeError, match="quantization mode"):
+        _quantized_cpu_model(search.MODEL, str(tmp_path), 1, precise=True)
 
 
 def test_build_rejects_unverified_assets(tmp_path, monkeypatch, respx_mock):

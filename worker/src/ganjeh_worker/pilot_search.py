@@ -54,13 +54,16 @@ def bundled() -> bool:
 
 
 @cache
-def model() -> FastEmbedProvider:
+def model(*, precise: bool = True) -> FastEmbedProvider:
     if not bundled():
         raise FileNotFoundError("Pilot model is not bundled")
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["HF_HUB_DISABLE_TELEMETRY"] = "1"
     os.environ["TOKENIZERS_PARALLELISM"] = "false"
-    return FastEmbedProvider(MODEL, model_path=str(BUNDLE), threads=1, batch_size=8)
+    # The VNNI export can saturate intermediate sums on older x86 CPUs.
+    return FastEmbedProvider(
+        MODEL, model_path=str(BUNDLE), threads=1, batch_size=8, x64_quant_precision=precise
+    )
 
 
 type Vectors = list[tuple[int, int, list[float]]]
