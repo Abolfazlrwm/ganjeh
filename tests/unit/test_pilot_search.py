@@ -339,3 +339,17 @@ def test_evidence_cannot_override_a_verified_identifier_or_restore_hidden_hits()
     assert search.check_evidence(query, keyword, passages, page) is page
     hidden = search.SearchPage([], suggestions=page.hits)
     assert search.check_evidence("کتاب", [], passages, hidden) is hidden
+
+
+def test_evidence_deferral_does_not_restore_previously_filtered_notes() -> None:
+    query = "دمای فر چند درجه است؟"
+    notes = [
+        search.Passage(5, 1, "دفترچه راهنما روی میز است."),
+        search.Passage(9, 3, "شیر ماست را تا ۴۲ درجه خنک کنم."),
+    ]
+    hits = search.rrf_fuse([ChunkHit(5, 1, 2.0), ChunkHit(9, 3, 1.0)], [], limit=5)
+    prior, current = search.review_evidence(query, [], notes, search.SearchPage(hits))
+    assert prior.hits == hits[1:]
+    assert not current.hits and current.suggestions == prior.hits
+    assert current.topic_supported is False
+    assert search.check_evidence(query, [], notes, current) is current

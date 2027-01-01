@@ -142,14 +142,34 @@ async def test_wording_never_draws_context_from_a_different_account(w, uncertain
 
 @pytest.mark.parametrize("platform", ["telegram", "bale"])
 @pytest.mark.parametrize("busy", [False, True])
-async def test_a_price_needs_more_than_the_product_name(w, uncertain, platform, busy, monkeypatch):
+@pytest.mark.parametrize(
+    ("query", "note", "other", "source"),
+    [
+        (
+            "قیمت کتاب فیزیک",
+            "کتاب فیزیک را از غرفه روبه‌رو گرفتم.",
+            "قیمت کتاب فیزیک برای من ۹۰ هزار تومان بود.",
+            "قیمت کتاب فیزیک هشتاد هزار تومان بود.",
+        ),
+        (
+            "دمای فر برای پخت کروسان چند درجه است؟",
+            "شیر ماست را تا دمای ۴۲ درجه خنک کنم.",
+            "دمای فر برای پخت کروسان ۲۱۰ درجه است.",
+            "برای پخت کروسان دمای فر را روی ۱۹۰ درجه تنظیم کنم.",
+        ),
+    ],
+)
+async def test_ask_cites_only_a_quantity_for_the_right_subject(
+    w, uncertain, platform, busy, monkeypatch, query, note, other, source
+):
     if busy:
         monkeypatch.setattr(pilot_search, "_on_cpu", AsyncMock(return_value=None))
     uncertain.embed_query.return_value = [1.0, 0.0]
-    query = "قیمت کتاب فیزیک"
-    note = "کتاب فیزیک را از غرفه روبه‌رو گرفتم."
+    uncertain.embed_documents.side_effect = lambda texts: [
+        [1.0, 0.0] if source in text else [0.99, 0.01] for text in texts
+    ]
     first = saved_id(await say(w, msg(note, platform)))
-    await say(w, msg("قیمت کتاب فیزیک برای من ۹۰ هزار تومان بود.", platform, user=101))
+    await say(w, msg(other, platform, user=101))
     assert (await say(w, msg(f"/ask {query}", platform))).startswith(NOT_FOUND)
     assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
     label, data = w.adapters[platform].keyboards[-1][0][0]
@@ -160,10 +180,9 @@ async def test_a_price_needs_more_than_the_product_name(w, uncertain, platform, 
     assert visible_ids(expanded) == [first]
     assert uncertain.embed_documents.call_count == calls
 
-    price = "قیمت کتاب فیزیک هشتاد هزار تومان بود."
-    second = saved_id(await say(w, msg(price, platform)))
+    second = saved_id(await say(w, msg(source, platform)))
     assert visible_ids(await say(w, msg(f"/search {query}", platform))) == [second]
     answer = await say(w, msg(f"/ask {query}", platform))
-    assert "هشتاد" in answer and "غرفه" not in answer and "۹۰" not in answer
+    assert source in answer and note not in answer and other not in answer
     assert await say(w, msg(f"/delete {second}", platform)) == "حذف شد."
     assert await say(w, msg(f"؟{query}", platform)) == PARTIAL

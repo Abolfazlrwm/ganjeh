@@ -590,6 +590,68 @@ For a new model run choose **Compare retrieval models**, `suite=notebooks`,
 `model=pilot-e5-small` and leave `pilot_control` off. Compare the two modes
 within that run. CPU and batch differences still apply.
 
+### Which object does the number describe?
+
+A yogurt recipe contains a temperature. It does not say how hot the oven
+should be for croissants. After the earlier detail check, the pilot looks
+for the measured object and, where stated, the dimension or purpose in the
+same part of the passage. This distinguishes width from length, an angle
+from a temperature, and a number of days from a date. It does not convert
+units or infer an unstated value.
+
+I [committed the inputs](https://github.com/Abolfazlrwm/ganjeh/commit/cdb1c1221112b22baff73e12f9765b3838e35b4e) before changing the code.
+The [new notebook](notebooks/quantities.jsonl) has 30 notes, each with a
+paraphrase, a control and a request for a missing fact. It includes two
+measurements in one note and different objects sharing a unit. All eight
+notebooks are synthetic and single-author. I inspected examples during
+development, so this is a regression check, not an independent test.
+
+[CPU run](https://github.com/Abolfazlrwm/ganjeh/actions/runs/53210595441) · [Summary](results/notebooks/pilot-quantities.json) · [Rankings](results/notebooks/pilot-quantities.rankings.json)
+
+The comparison uses the same ranked passages on the same runner for both
+rows of a pair. False replies count questions without a target that showed
+any immediate result. Rank 1 and top 5 count single-target questions only.
+The last two rows pool the first four.
+
+| Notebook | Check | False replies | Rank 1 | Top 5 |
+|---|---|---:|---:|---:|
+| Earlier seven | Before | 39/180 | 390/504 | 443/504 |
+| Earlier seven | After | 33/180 | 390/504 | 443/504 |
+| Measurements | Before | 20/30 | 60/60 | 60/60 |
+| Measurements | After | 1/30 | 60/60 | 60/60 |
+| All eight | Before | 59/210 | 450/564 | 503/564 |
+| All eight | After | 34/210 | 450/564 | 503/564 |
+
+No previously visible target disappeared. All four multi-note searches
+still showed every target. If every suggestion were opened, the bot would
+show notes for 209 of 210 absent questions and find 518 of 564 single
+targets. These are replayed button presses, not user behavior.
+
+One false reply remains on the new notebook. A question about the living
+room found 24 degrees in a note about resting dough at room temperature.
+The note never identified the room. The opposite error is possible too:
+a note can imply the object without naming it, so a useful answer may end
+up behind the button.
+
+The earlier seven scored 443/504 in the top five both ways on this Xeon
+8573C. The [previous run](results/notebooks/pilot-evidence.json) on an
+EPYC 7763 found 441/504. Replaying the new check on those saved rankings
+kept all 441 and deferred the same six false replies. The two extra hits
+in the newer run are not a gain from the measurement check.
+
+The run checked the first reply, warning and expanded list on 478 searches
+per messenger. It used PostgreSQL and Redis with simulated Telegram and Bale
+delivery. The table counts each query once. `before_quantity` is the prior
+first reply. A missing `quantity` keeps that list, `[]` defers it, and an
+ID list retains only those hits in their original order.
+
+Run the same pilot workflow as above, or verify the hashes, keyword rankings,
+decisions and counts locally without downloading a model:
+
+```sh
+PYTHONPATH=core/src python -m eval.replay_evidence --quantities
+```
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

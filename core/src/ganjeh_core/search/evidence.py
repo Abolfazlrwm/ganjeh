@@ -6,6 +6,14 @@ import re
 from collections.abc import Sequence
 from itertools import pairwise
 
+from ganjeh_core.search.quantities import (
+    NUMBER,
+    RELATIVE_DAY,
+    UNIT,
+    Quantity,
+    facts,
+    requested_quantity,
+)
 from ganjeh_core.search.topics import close_spelling
 from ganjeh_core.search.wording import concepts
 from ganjeh_core.text import STOPWORDS, ZWNJ, fold, stem, tokenize
@@ -15,18 +23,13 @@ def _words(choices: str) -> re.Pattern[str]:
     return re.compile(rf"\b(?:{choices})\b")
 
 
-_NUMBER = (
-    r"\b(?:\d+(?:[٫.]\d+)?|یک|یه|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|"
-    r"پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد|هزار|میلیون|"
-    r"دویست|سیصد|چهارصد|پانصد|ششصد|هفتصد|هشتصد|نهصد|نیم|ربع)\b"
-)
 _COST = _words(r"هزینه|خرج|کرایه|تسویه|پرداخت|عوارض|قیمت|تعرفه|شهریه|اجرت|بها|دستمزد")
 _MONEY = _words(r"تومان(?:ی)?|تومن(?:ی)?|ریال(?:ی)?|دلار|یورو")
 _FREE_OR_RELATIVE = _words(r"مجانی|رایگان|بدون هزینه|نصف قیمت|نصف هزینه")
 _UNRECORDED = _words(r"ندارم|نمیدانم|نمیدونم|ننوشتم|نامعلوم|نامشخص|معلوم نیست|ثبت نشده")
 _CLOCK = _words(r"چه ساعتی|ساعت چند|ساعت (?:حرکت|پرواز|پخش|کار|شروع|پایان|بازشدن|تحویل)")
 _CLOCK_VALUE = _words(
-    rf"(?:[01]?\d|2[0-3]):[0-5]\d|صبح|ظهر|عصر|شب|غروب|نیمهشب|بعدازظهر|بامداد|سحر|ساعت +{_NUMBER}"
+    rf"(?:[01]?\d|2[0-3]):[0-5]\d|صبح|ظهر|عصر|شب|غروب|نیمهشب|بعدازظهر|بامداد|سحر|ساعت +{NUMBER}"
 )
 _DATE = _words(r"تاریخ|مهلت|چه روزی|چه تاریخی|کدوم روز|کدام روز|تا کی فرصت")
 _DAY = _words(
@@ -35,15 +38,12 @@ _DAY = _words(
     r"(?:اول|اخر|پایان|هفته|ماه|روز) (?:هفته|ماه|سال|قبل|بعد|گذشته|اینده)|"
     r"\d{1,4}[/-]\d{1,2}(?:[/-]\d{1,4})?"
 )
-_DURATION = re.compile(rf"{_NUMBER} *(?:ثانیه|دقیقه|ساعت|روز|هفته|ماه|سال)\b")
+_DURATION = re.compile(rf"{NUMBER} *(?:ثانیه|دقیقه|ساعت|روز|هفته|ماه|سال)\b")
 _PLACE = _words(
     r"ادرس|نشانی|نشونی|خیابان|خیابون|کوچه|پلاک|نبش|جنب|میدان|میدون|چهارراه|روبهرو|بلوار|لوکیشن|نقشه"
 )
 _PHONE = _words(r"شماره (?:تلفن|تماس|موبایل|همراه|داخلی)|تلفن (?:ثابت|تماس)")
 _TRACKING = _words(r"(?:شماره|کد|شناسه) (?:پیگیری|رهگیری|مرسوله|سفارش)")
-_UNIT = _words(
-    r"چند (کیلو(?:گرم)?|گرم|کیلومتر|متر|سانت(?:یمتر)?|میلیمتر|لیتر|میلیلیتر|درجه)(?:ست|ه)?"
-)
 
 
 def _requested_detail(prompt: str) -> str | None:
@@ -71,7 +71,7 @@ def _requested_detail(prompt: str) -> str | None:
         return "address"
     if re.search(r"چه سایزی|چه ابعادی", prompt):
         return "size"
-    if unit := _UNIT.search(prompt):
+    if unit := UNIT.search(prompt):
         return unit[1]
     return None
 
@@ -92,10 +92,10 @@ def _has_detail(kind: str, passage: str) -> bool:
             and re.search(r"\b(?:رهگیری|پیگیری|سفارش|مرسوله|کد|شناسه)\b", passage)
         )
     if kind in ("price", "cost"):
-        amount = re.search(rf"{_COST.pattern}[: ]+{_NUMBER}", passage)
+        amount = re.search(rf"{_COST.pattern}[: ]+{NUMBER}", passage)
         if amount or _FREE_OR_RELATIVE.search(passage):
             return True
-        if _MONEY.search(passage) and re.search(_NUMBER, passage):
+        if _MONEY.search(passage) and re.search(NUMBER, passage):
             return True
         # A cost lookup can ask about the basis for billing, not just a sum.
         return kind == "cost" and bool(_COST.search(passage)) and not _UNRECORDED.search(passage)
@@ -103,7 +103,7 @@ def _has_detail(kind: str, passage: str) -> bool:
         return bool(_CLOCK_VALUE.search(passage))
     if kind == "date":
         return bool(
-            _DAY.search(passage) or re.search(rf"{_NUMBER} *(?:روز|هفته|ماه|سال)\b", passage)
+            _DAY.search(passage) or re.search(rf"{NUMBER} *(?:روز|هفته|ماه|سال)\b", passage)
         )
     if kind == "duration":
         return bool(_DURATION.search(passage))
@@ -112,7 +112,7 @@ def _has_detail(kind: str, passage: str) -> bool:
     if kind == "size":
         return bool(re.search(r"\b(?:سایز|اندازه|ابعاد|سانتیمتر|متر|کوچک|متوسط|بزرگ)\b", passage))
     unit = {"کیلو": "کیلو(?:گرم)?", "سانت": "سانت(?:یمتر)?"}.get(kind, kind)
-    return bool(re.search(rf"{_NUMBER} *(?:{unit})\b", passage))
+    return bool(re.search(rf"{NUMBER} *(?:{unit})\b", passage))
 
 
 # These short noun phrases name an object, unlike a free paraphrase.
@@ -196,7 +196,7 @@ def _matched(focus: set[str], words: tuple[str, ...], text: str) -> set[str]:
 _NAMED = _words(r"قیمت|مبلغ|شهریه|هزینه|تاریخ|ساعت|زمان|نشانی|ادرس|نشونی|موجودی")
 _GENERIC = frozenset("خرید کار حرکت شروع پخش پایان اخرین جدید تعداد هر هزینه کرایه تحویل".split())
 _SECTION = re.compile(r"[؛;؟!\n]|(?<=\.)\s+")
-_PRICE_BREAK = re.compile(rf"[،,]\s+(?!{_NUMBER}|{_FREE_OR_RELATIVE.pattern})")
+_PRICE_BREAK = re.compile(rf"[،,]\s+(?!{NUMBER}|{_FREE_OR_RELATIVE.pattern})")
 _CONTINUATION = _words(
     rf"قیمتش|مبلغش|شماره(?:اش|ش)|هزینهاش|ساعتش|مدتش|تاریخش|بعد از {_DURATION.pattern}"
 )
@@ -217,7 +217,7 @@ def _sections(text: str, kind: str | None) -> list[str]:
     return sections
 
 
-def supported_positions(query: str, passages: Sequence[str]) -> list[int] | None:
+def detail_positions(query: str, passages: Sequence[str]) -> list[int] | None:
     """Return eligible hit positions, [] to defer, or None to leave the ranking alone."""
     prompt = fold(query).replace(ZWNJ, "").strip(" ?؟")
     kind = _requested_detail(prompt)
@@ -259,3 +259,37 @@ def supported_positions(query: str, passages: Sequence[str]) -> list[int] | None
     if kind and any(matches for _, matches in candidates):
         required = max(1, required)
     return [i for i, matches in candidates if matches >= required]
+
+
+def _bound(quantity: Quantity, text: str) -> bool:
+    terms = concepts(text)
+    for section in _sections(text, quantity.kind):
+        for fact in facts(section):
+            if quantity.kind == "calendar":
+                if _DAY.search(fact) or RELATIVE_DAY.search(fact):
+                    return True
+            elif (quantity.kind == "count" or _has_detail(quantity.kind, fact)) and quantity.owns(
+                fact, terms
+            ):
+                return True
+    return False
+
+
+def screen_positions(
+    query: str, passages: Sequence[str]
+) -> tuple[list[int] | None, list[int] | None]:
+    """Keep both decisions so deferring a measurement never revives an earlier rejection."""
+    eligible = detail_positions(query, passages)
+    if eligible == []:
+        return eligible, eligible
+    prompt = fold(query).replace(ZWNJ, "").strip(" ?؟")
+    quantity = requested_quantity(prompt, _requested_detail(prompt))
+    if quantity is None:
+        return eligible, eligible
+    indices = range(len(passages)) if eligible is None else eligible
+    kept = [i for i in indices if _bound(quantity, passages[i])]
+    return eligible, kept if len(kept) != len(indices) else eligible
+
+
+def supported_positions(query: str, passages: Sequence[str]) -> list[int] | None:
+    return screen_positions(query, passages)[1]
