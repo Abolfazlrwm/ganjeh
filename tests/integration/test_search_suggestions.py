@@ -138,3 +138,32 @@ async def test_wording_never_draws_context_from_a_different_account(w, uncertain
     assert "گذرواژه شبکه شرکت" in found and "دفتر" not in found
     other = await say(w, msg("؟پسورد شبکه شرکت", user=100))
     assert "گذرواژه شبکه شرکت" not in other
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+@pytest.mark.parametrize("busy", [False, True])
+async def test_a_price_needs_more_than_the_product_name(w, uncertain, platform, busy, monkeypatch):
+    if busy:
+        monkeypatch.setattr(pilot_search, "_on_cpu", AsyncMock(return_value=None))
+    uncertain.embed_query.return_value = [1.0, 0.0]
+    query = "قیمت کتاب فیزیک"
+    note = "کتاب فیزیک را از غرفه روبه‌رو گرفتم."
+    first = saved_id(await say(w, msg(note, platform)))
+    await say(w, msg("قیمت کتاب فیزیک برای من ۹۰ هزار تومان بود.", platform, user=101))
+    assert (await say(w, msg(f"/ask {query}", platform))).startswith(NOT_FOUND)
+    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
+    label, data = w.adapters[platform].keyboards[-1][0][0]
+    assert label == NEARBY
+    calls = uncertain.embed_documents.call_count
+    assert calls == (0 if busy else 2)
+    expanded = await say(w, msg(platform=platform, callback_id="nearby", callback_data=data))
+    assert visible_ids(expanded) == [first]
+    assert uncertain.embed_documents.call_count == calls
+
+    price = "قیمت کتاب فیزیک هشتاد هزار تومان بود."
+    second = saved_id(await say(w, msg(price, platform)))
+    assert visible_ids(await say(w, msg(f"/search {query}", platform))) == [second]
+    answer = await say(w, msg(f"/ask {query}", platform))
+    assert "هشتاد" in answer and "غرفه" not in answer and "۹۰" not in answer
+    assert await say(w, msg(f"/delete {second}", platform)) == "حذف شد."
+    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL

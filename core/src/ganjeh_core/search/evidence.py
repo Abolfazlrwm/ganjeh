@@ -1,0 +1,261 @@
+"""Look for evidence of an explicitly requested fact in the candidate passage."""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Sequence
+from itertools import pairwise
+
+from ganjeh_core.search.topics import close_spelling
+from ganjeh_core.search.wording import concepts
+from ganjeh_core.text import STOPWORDS, ZWNJ, fold, stem, tokenize
+
+
+def _words(choices: str) -> re.Pattern[str]:
+    return re.compile(rf"\b(?:{choices})\b")
+
+
+_NUMBER = (
+    r"\b(?:\d+(?:[٫.]\d+)?|یک|یه|دو|سه|چهار|پنج|شش|هفت|هشت|نه|ده|یازده|دوازده|سیزده|چهارده|"
+    r"پانزده|شانزده|هفده|هجده|نوزده|بیست|سی|چهل|پنجاه|شصت|هفتاد|هشتاد|نود|صد|هزار|میلیون|"
+    r"دویست|سیصد|چهارصد|پانصد|ششصد|هفتصد|هشتصد|نهصد|نیم|ربع)\b"
+)
+_COST = _words(r"هزینه|خرج|کرایه|تسویه|پرداخت|عوارض|قیمت|تعرفه|شهریه|اجرت|بها|دستمزد")
+_MONEY = _words(r"تومان(?:ی)?|تومن(?:ی)?|ریال(?:ی)?|دلار|یورو")
+_FREE_OR_RELATIVE = _words(r"مجانی|رایگان|بدون هزینه|نصف قیمت|نصف هزینه")
+_UNRECORDED = _words(r"ندارم|نمیدانم|نمیدونم|ننوشتم|نامعلوم|نامشخص|معلوم نیست|ثبت نشده")
+_CLOCK = _words(r"چه ساعتی|ساعت چند|ساعت (?:حرکت|پرواز|پخش|کار|شروع|پایان|بازشدن|تحویل)")
+_CLOCK_VALUE = _words(
+    rf"(?:[01]?\d|2[0-3]):[0-5]\d|صبح|ظهر|عصر|شب|غروب|نیمهشب|بعدازظهر|بامداد|سحر|ساعت +{_NUMBER}"
+)
+_DATE = _words(r"تاریخ|مهلت|چه روزی|چه تاریخی|کدوم روز|کدام روز|تا کی فرصت")
+_DAY = _words(
+    r"(?:یک|دو|سه|چهار|پنج)?شنبه(?:ها)?|جمعه(?:ها)?|دیروز|امروز|فردا|پسفردا|امشب|دیشب|"
+    r"فروردین|اردیبهشت|خرداد|تیر|مرداد|شهریور|مهر|ابان|اذر|دی|بهمن|اسفند|"
+    r"(?:اول|اخر|پایان|هفته|ماه|روز) (?:هفته|ماه|سال|قبل|بعد|گذشته|اینده)|"
+    r"\d{1,4}[/-]\d{1,2}(?:[/-]\d{1,4})?"
+)
+_DURATION = re.compile(rf"{_NUMBER} *(?:ثانیه|دقیقه|ساعت|روز|هفته|ماه|سال)\b")
+_PLACE = _words(
+    r"ادرس|نشانی|نشونی|خیابان|خیابون|کوچه|پلاک|نبش|جنب|میدان|میدون|چهارراه|روبهرو|بلوار|لوکیشن|نقشه"
+)
+_PHONE = _words(r"شماره (?:تلفن|تماس|موبایل|همراه|داخلی)|تلفن (?:ثابت|تماس)")
+_TRACKING = _words(r"(?:شماره|کد|شناسه) (?:پیگیری|رهگیری|مرسوله|سفارش)")
+_UNIT = _words(
+    r"چند (کیلو(?:گرم)?|گرم|کیلومتر|متر|سانت(?:یمتر)?|میلیمتر|لیتر|میلیلیتر|درجه)(?:ست|ه)?"
+)
+
+
+def _requested_detail(prompt: str) -> str | None:
+    if re.search(r"(?:از کی|از کجا|کجا) (?:بپرسم|بگیرم|نوشتم|پیدا)", prompt):
+        return None
+    if _PHONE.search(prompt):
+        return "phone"
+    if _TRACKING.search(prompt):
+        return "tracking"
+    if re.search(
+        r"\b(?:قیمت|مبلغ|شهریه|بهای?|موجودی|چند (?:تومان|تومن|ریال)|"
+        r"چقدر (?:پول|هزینه|دادم|پرداختم|شد)|چند خریدم)\b",
+        prompt,
+    ):
+        return "price"
+    if prompt.startswith("هزینه ") and not re.search(r"\b(?:کجا|کی|چطور|تسویه|پرداخت)\b", prompt):
+        return "cost"
+    if re.search(r"چند (?:دقیقه|ساعت|ثانیه|روز|هفته|ماه|سال)|چقدر طول|^مدت ", prompt):
+        return "duration"
+    if _CLOCK.search(prompt):
+        return "clock"
+    if _DATE.search(prompt) or prompt.startswith("زمان "):
+        return "date"
+    if prompt.startswith(("ادرس ", "نشانی ", "نشونی ")):
+        return "address"
+    if re.search(r"چه سایزی|چه ابعادی", prompt):
+        return "size"
+    if unit := _UNIT.search(prompt):
+        return unit[1]
+    return None
+
+
+def _has_detail(kind: str, passage: str) -> bool:
+    if kind == "phone":
+        return bool(
+            re.search(r"\bداخلی\s*[:：]?\s*\d+", passage)
+            or re.search(r"\b0(?:\d[ -]?){9}\d\b", passage)
+            or (
+                re.search(r"(?:تلفن|تماس|شماره|موبایل)", passage)
+                and re.search(r"\b\d{7,8}\b", passage)
+            )
+        )
+    if kind == "tracking":
+        return bool(
+            re.search(r"\b(?:[a-z]{1,8}[ -]?)?\d{3,}\b", passage)
+            and re.search(r"\b(?:رهگیری|پیگیری|سفارش|مرسوله|کد|شناسه)\b", passage)
+        )
+    if kind in ("price", "cost"):
+        amount = re.search(rf"{_COST.pattern}[: ]+{_NUMBER}", passage)
+        if amount or _FREE_OR_RELATIVE.search(passage):
+            return True
+        if _MONEY.search(passage) and re.search(_NUMBER, passage):
+            return True
+        # A cost lookup can ask about the basis for billing, not just a sum.
+        return kind == "cost" and bool(_COST.search(passage)) and not _UNRECORDED.search(passage)
+    if kind == "clock":
+        return bool(_CLOCK_VALUE.search(passage))
+    if kind == "date":
+        return bool(
+            _DAY.search(passage) or re.search(rf"{_NUMBER} *(?:روز|هفته|ماه|سال)\b", passage)
+        )
+    if kind == "duration":
+        return bool(_DURATION.search(passage))
+    if kind == "address":
+        return bool(_PLACE.search(passage)) and not _UNRECORDED.search(passage)
+    if kind == "size":
+        return bool(re.search(r"\b(?:سایز|اندازه|ابعاد|سانتیمتر|متر|کوچک|متوسط|بزرگ)\b", passage))
+    unit = {"کیلو": "کیلو(?:گرم)?", "سانت": "سانت(?:یمتر)?"}.get(kind, kind)
+    return bool(re.search(rf"{_NUMBER} *(?:{unit})\b", passage))
+
+
+# These short noun phrases name an object, unlike a free paraphrase.
+_LOOKUP = re.compile(
+    r"^(?:طرز تهیه|دستور پخت|مدارک(?: لازم)?|ثبت ?نام|رزرو|اموزش|کتابچه راهنمای|"
+    r"راهنمای|شرایط|قوانین|مراحل|گزارش|برنامه|تعمیر|اجاره|رسید خرید) +"
+)
+_BREAK = _words(r"را|رو|چی|چیه|کجا|کجاست|کی|کیه|الان|چطور|کدام|کدوم|چقدر|چند|چه|باید|دست")
+_COMMON = frozenset(
+    "روی توی واسه نزد کنار چند چقدر چقد چه کدوم کدام کجاست کیه چطور چطوری چرا بودم گرفتم "
+    "گرفتیم خریدیم خریدم کردم دادم دارم میشه میدم میدن بدم بگیرم بودش داری داره میخواد "
+    "قیمت مبلغ بها بهای هزینه شهریه پرداخت موجودی پول تومن تومان ریال زمان تاریخ تاریخی روز روزی "
+    "ساعت ساعتی مدت دقیقه مهلت نشانی شماره کد شناسه تماس تلفن داخلی پیگیری رهگیری".split()
+)
+_CONTRASTS = (
+    {"چپ", "راست"},
+    {"جلو", "عقب"},
+    {"شرقی", "غربی", "شمالی", "جنوبی"},
+    {"سالم", "خراب", "سوخته"},
+    {"رفت", "برگشت"},
+)
+
+
+def _subject(text: str) -> tuple[str, ...]:
+    return tuple(
+        word
+        for word in concepts(text)
+        if word not in STOPWORDS and word not in _COMMON and len(word) > 1
+    )
+
+
+def _conflict(phrase: tuple[str, ...], terms: tuple[str, ...], missing: set[str]) -> bool:
+    # A compass direction in a different phrase is not a counterexample.
+    for head, value in pairwise(phrase):
+        for group in _CONTRASTS:
+            if (
+                value in group
+                and value not in terms
+                and any(term == head and terms[i + 1] in group for i, term in enumerate(terms[:-1]))
+            ):
+                return True
+    if len(phrase) < 3 or not missing:
+        return False
+    # Require two aligned words around the qualifier, or right before it.
+    a, b, c = phrase[-3:]
+    for i, first in enumerate(terms[:-2]):
+        if a != first:
+            continue
+        _, middle, last = terms[i : i + 3]
+        if b == middle and c in missing and _different(c, last):
+            return True
+        if c == last and b in missing and not _CLOCK_VALUE.fullmatch(c) and _different(b, middle):
+            return True
+    return False
+
+
+def _different(word: str, other: str) -> bool:
+    return (
+        min(len(word), len(other)) >= 2
+        and other.isalpha()
+        and word.isalpha()
+        and other not in STOPWORDS
+        and other not in _COMMON
+        and not _DAY.fullmatch(other)
+        and not _CLOCK_VALUE.fullmatch(other)
+        and other not in {"زیر", "بالا", "کنار", "داخل", "خارج", "پشت"}
+        and not other.startswith("می")
+        and not close_spelling(word, other, minimum=2)
+    )
+
+
+def _matched(focus: set[str], words: tuple[str, ...], text: str) -> set[str]:
+    terms = set(words) | set(tokenize(text))
+    return {
+        word
+        for word in focus
+        if word in terms or stem(word) in terms or any(close_spelling(word, term) for term in terms)
+    }
+
+
+_NAMED = _words(r"قیمت|مبلغ|شهریه|هزینه|تاریخ|ساعت|زمان|نشانی|ادرس|نشونی|موجودی")
+_GENERIC = frozenset("خرید کار حرکت شروع پخش پایان اخرین جدید تعداد هر هزینه کرایه تحویل".split())
+_SECTION = re.compile(r"[؛;؟!\n]|(?<=\.)\s+")
+_PRICE_BREAK = re.compile(rf"[،,]\s+(?!{_NUMBER}|{_FREE_OR_RELATIVE.pattern})")
+_CONTINUATION = _words(
+    rf"قیمتش|مبلغش|شماره(?:اش|ش)|هزینهاش|ساعتش|مدتش|تاریخش|بعد از {_DURATION.pattern}"
+)
+
+
+def _sections(text: str, kind: str | None) -> list[str]:
+    if kind in ("price", "cost"):
+        text = _PRICE_BREAK.sub("\n", text)
+    sections: list[str] = []
+    for section in _SECTION.split(text):
+        part = section.strip()
+        if not part:
+            continue
+        if sections and _CONTINUATION.match(fold(part).replace(ZWNJ, "")):
+            sections[-1] += " " + part
+        else:
+            sections.append(part)
+    return sections
+
+
+def supported_positions(query: str, passages: Sequence[str]) -> list[int] | None:
+    """Return eligible hit positions, [] to defer, or None to leave the ranking alone."""
+    prompt = fold(query).replace(ZWNJ, "").strip(" ?؟")
+    kind = _requested_detail(prompt)
+    title = _LOOKUP.match(prompt) if not _BREAK.search(prompt) else None
+    phrase = _subject(_BREAK.split(prompt, maxsplit=1)[0])
+    if not kind and not title and not 2 <= len(phrase) <= 5:
+        return None
+    focus = set(phrase or _subject(prompt))
+    if title:
+        focus = set(_subject(prompt[title.end() :]))
+    if kind:
+        focus = focus - _GENERIC or focus
+    named = title or (kind and (_NAMED.match(prompt) or kind in {"phone", "tracking"}))
+    required = min(2, len(focus)) if named else 0
+    collision = False
+    candidates: list[tuple[int, int]] = []
+    for i, text in enumerate(passages):
+        best = -1
+        for section in _sections(text, kind):
+            words = concepts(section)
+            shared = _matched(focus, words, section)
+            if 2 <= len(phrase) <= 5 and _conflict(phrase, words, set(phrase) - shared):
+                collision = True
+                continue
+            if kind:
+                # A better subject match without a value cannot borrow the value
+                # from a less specific hit, even another sentence of the same note.
+                if phrase and any(len(w) >= 3 for w in shared):
+                    required = max(required, len(shared))
+                if not _has_detail(kind, fold(section).replace(ZWNJ, "")):
+                    continue
+            best = max(best, len(shared))
+        if best >= 0:
+            candidates.append((i, best))
+    if collision:
+        required = len(focus)
+    if not (kind or title or collision):
+        return None
+    if kind and any(matches for _, matches in candidates):
+        required = max(1, required)
+    return [i for i, matches in candidates if matches >= required]

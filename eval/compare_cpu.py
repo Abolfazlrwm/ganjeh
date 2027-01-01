@@ -45,11 +45,17 @@ def validate(report: dict, raw: bytes) -> Recording:
     if hashlib.sha256(raw).hexdigest() != report["rankings_sha256"]:
         raise ValueError(f"Rankings do not match run {report['run_id']}")
     records = json.loads(raw)
-    if set(records) != set(SPLITS):
+    # The fixed CPU experiment predates the missing-detail notebook.
+    splits = (
+        SPLITS
+        if "before_evidence" in report["screening"]
+        else tuple(name for name in SPLITS if name != "details")
+    )
+    if set(records) != set(splits):
         raise ValueError("Expected every pilot notebook")
     hashes: dict[str, str] = {}
     groups = {}
-    for split in SPLITS:
+    for split in splits:
         docs, cases = load(split, hashes)
         section = report[split]
         if len(docs) != section["documents"] or len(cases) != section["queries"]:
@@ -132,7 +138,7 @@ def compare(left: Recording, right: Recording, *, control: bool = False) -> dict
     for field in fixed:
         if field not in old or field not in new or old[field] != new[field]:
             raise ValueError(f"Incompatible runs: {field}")
-    groups = {name: differences(a[name], b[name]) for name in SPLITS}
+    groups = {name: differences(a[name], b[name]) for name in a}
     totals: Counter[str] = Counter()
     for counts in groups.values():
         totals.update(counts)

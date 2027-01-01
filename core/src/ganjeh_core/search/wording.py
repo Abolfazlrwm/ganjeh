@@ -85,6 +85,12 @@ def _key(words: tuple[str, ...]) -> tuple[str, ...]:
     return tuple(_CONCEPT.get(word, word) for word in words)
 
 
+def concepts(text: str) -> tuple[str, ...]:
+    """Use the pilot's spelling families without inferring directions or dropping negation."""
+    words = _terms(_WORD.findall(_joined(text)))
+    return tuple(_CONCEPT.get(word, _CONCEPT.get(word.removesuffix("ی"), word)) for word in words)
+
+
 def _phrases(passage: str) -> Iterator[tuple[str, ...]]:
     for clause in _CLAUSE.split(_joined(passage)):
         words = _WORD.findall(clause)
