@@ -155,7 +155,14 @@ def main() -> None:
     parser.add_argument("--revision")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--suite", choices=("v2", "notebooks"), default="v2")
+    parser.add_argument(
+        "--pilot-control",
+        action="store_true",
+        help="Use the original batches of eight without the x64 precision option",
+    )
     args = parser.parse_args()
+    if args.pilot_control and args.embedder != "pilot":
+        parser.error("--pilot-control requires --embedder pilot")
     if args.revision and not args.embedder.startswith("local:"):
         parser.error("Only local models accept --revision")
     pilot = args.embedder == "pilot"
@@ -168,7 +175,7 @@ def main() -> None:
         with (pilot_search.BUNDLE / "onnx/model.onnx").open("rb") as graph:
             digest = hashlib.file_digest(graph, "sha256").hexdigest()
         start = time.perf_counter()
-        provider = pilot_search.model()
+        provider = pilot_search.model(control=args.pilot_control)
         metadata = {
             "model": pilot_search.MODEL,
             "model_revision": pilot_search.REVISION,
@@ -177,6 +184,12 @@ def main() -> None:
             "model_load_seconds": time.perf_counter() - start,
             "fastembed": version("fastembed"),
             "onnxruntime": version("onnxruntime"),
+            "numpy": version("numpy"),
+            "tokenizers": version("tokenizers"),
+            "cpu_policy": "legacy" if args.pilot_control else "native-vnni-or-precise",
+            "x64_quant_precision": provider.x64_quant_precision,
+            "cpu_flags": sorted(pilot_search.cpu_flags() & pilot_search.VNNI_FLAGS),
+            "run_attempt": os.getenv("GITHUB_RUN_ATTEMPT"),
             "threads": 1,
             "batch_size": provider.batch_size,
             "screening": {

@@ -309,6 +309,17 @@ def replay(
     }
 
 
+def batch_probe(provider: EmbeddingProvider, passages: list[str]) -> dict[str, int]:
+    # Move one passage across the boundary of every batch, then undo the permutation.
+    original = provider.embed_documents(passages)
+    shifted = provider.embed_documents(passages[1:] + passages[:1])
+    restored = shifted[-1:] + shifted[:-1]
+    changed = sum(a != b for a, b in zip(original, restored, strict=True))
+    if len(original) != len(passages):
+        raise ValueError("Missing document vectors")
+    return {"passages": len(passages), "changed": changed}
+
+
 def notebook_report(
     provider: EmbeddingProvider,
     weight: float,
@@ -351,6 +362,7 @@ def notebook_report(
             "guarded": metrics(rows, "hybrid", floor),
         }
         if on_demand:
+            summary[split]["batch_probe"] = batch_probe(provider, [c.text for c in index.chunks])
             summary[split]["before_topic"] = metrics(rows, "before_topic")
             summary[split]["before_wording"] = metrics(rows, "before_wording")
             summary[split]["first_reply"] = metrics(rows, "first_reply")

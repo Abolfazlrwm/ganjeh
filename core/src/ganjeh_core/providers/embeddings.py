@@ -72,6 +72,32 @@ def _e5_prefixes(model: str) -> tuple[str, str]:
     return ("query: ", "passage: ") if "e5" in model.lower() else ("", "")
 
 
+def _quantized_cpu_model(model: str, model_path: str, threads: int | None, *, precise: bool) -> Any:
+    from fastembed.text.custom_text_embedding import CustomTextEmbedding  # noqa: PLC0415
+
+    key = "session.x64quantprecision"
+    value = "1" if precise else "0"
+
+    # FastEmbed's constructor doesn't forward arbitrary ONNX session entries.
+    # Keep the hook on this model, not on the global FastEmbed registry.
+    class CpuEmbedding(CustomTextEmbedding):  # type: ignore[misc]
+        @classmethod
+        def add_extra_session_options(cls, options: Any, extra: dict[str, Any]) -> None:
+            super().add_extra_session_options(options, extra)
+            options.add_session_config_entry(key, value)
+
+    encoder = CpuEmbedding(
+        model_name=model,
+        specific_model_path=model_path,
+        local_files_only=True,
+        providers=["CPUExecutionProvider"],
+        threads=threads,
+    )
+    if encoder.model.get_session_options().get_session_config_entry(key) != value:
+        raise RuntimeError("Unexpected ONNX quantization mode")
+    return encoder
+
+
 class FastEmbedProvider:
     """Local ONNX embeddings. The model downloads once and is cached."""
 
@@ -83,6 +109,7 @@ class FastEmbedProvider:
         *,
         model_path: str | None = None,
         threads: int | None = None,
+        x64_quant_precision: bool | None = None,
     ) -> None:
         from fastembed import TextEmbedding  # noqa: PLC0415 - optional dependency
 
@@ -116,9 +143,20 @@ class FastEmbedProvider:
                 _registered.add(model)
         self.name = model
         self.batch_size = batch_size
-        self._model = TextEmbedding(
-            model_name=model, cache_dir=cache_dir, specific_model_path=model_path, threads=threads
-        )
+        self.x64_quant_precision = x64_quant_precision
+        if x64_quant_precision is None:
+            self._model = TextEmbedding(
+                model_name=model,
+                cache_dir=cache_dir,
+                specific_model_path=model_path,
+                threads=threads,
+            )
+        else:
+            if not model_path or model not in _CUSTOM_MODELS:
+                raise ValueError("Expected a bundled custom model for quantized CPU inference")
+            self._model = _quantized_cpu_model(
+                model, model_path, threads, precise=x64_quant_precision
+            )
         self._query_prefix, self._passage_prefix = _e5_prefixes(model)
 
     def embed_documents(self, texts: list[str]) -> list[list[float]]:
