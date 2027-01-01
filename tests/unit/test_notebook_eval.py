@@ -546,12 +546,23 @@ def test_fixed_suggestion_lists_separate_answers_from_useful_context() -> None:
         assert scores["after"][label] == scores["before"][label]
     assert scores["after"]["other"] < scores["before"]["other"]
     assert scores["other_only_after"] < scores["other_only_before"]
+    guide = (HERE / "README.md").read_text(encoding="utf-8")
+    for key, label in (
+        ("answer", "Answers"),
+        ("context", "Useful context"),
+        ("other", "Unrelated"),
+    ):
+        assert f"| {label} | {scores['before'][key]} | {scores['after'][key]} |" in guide
 
 
 def test_suggestions_keep_every_saved_target_on_both_cpu_recordings() -> None:
     from eval.replay_evidence import FOLDER, replay, verify
 
-    for filename in ("pilot-evidence.json", "pilot-quantities.json"):
+    guide = (FOLDER.parents[1] / "README.md").read_text(encoding="utf-8")
+    for filename, label in (
+        ("pilot-evidence.json", "EPYC, seven notebooks"),
+        ("pilot-quantities.json", "Xeon, eight notebooks"),
+    ):
         rows = []
         for split, previous in verify(FOLDER / filename).items():
             prior = replay(split, previous, quantities=True)
@@ -565,3 +576,9 @@ def test_suggestions_keep_every_saved_target_on_both_cpu_recordings() -> None:
         changes = suggestion_changes(rows)
         assert changes["targets_before"] > 0 and changes["lost_targets"] == 0
         assert changes["absent_buttons_after"] < changes["absent_buttons_before"]
+        absent = sum(not row.expected for row in rows)
+        line = (
+            f"| {label} | {len(rows)} | {absent} | {changes['absent_buttons_before']} | "
+            f"{changes['absent_buttons_after']} | {changes['targets_after']}/{changes['targets_before']} |"
+        )
+        assert line in guide

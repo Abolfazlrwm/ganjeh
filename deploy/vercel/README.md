@@ -80,16 +80,20 @@ the east and west wings of a building. It skips verified identifiers.
 For measurements and counts, the words near the value matter too.
 `دمای فر برای پخت کروسان چند درجه‌ست؟` needs more than a temperature in
 a different recipe. A duration alone is not a calendar date. The check can
-remove hits but cannot add or reorder them. If it defers every remaining hit,
-the button opens only the list that survived the earlier checks. It runs
-on eligible keyword fallback results too, with no new embedding request.
-See the [paired replay](../../eval/README.md#which-object-does-the-number-describe).
+remove hits but cannot add or reorder them. It runs on eligible keyword
+fallback results too, with no new embedding request. See the
+[paired replay](../../eval/README.md#which-object-does-the-number-describe).
 
-For an uncertain search, `نمایش پیشنهادهای نزدیک` opens the list once within
-five minutes. The bot reads the referenced passages again, without a second
-embedding call. A deleted or replaced passage disappears from that list. An
-unmatched bare code never offers approximate results. `/ask` never uses a
-withheld list as sources. Try `/search` to inspect possible matches.
+Before saving a button, the pilot [filters the shortlist](../../eval/README.md#which-suggestions-are-worth-opening).
+A receipt for the right book can help even if the price is missing. A price
+for a different book should not. If nothing survives, the bot offers no
+button and stores no list. Close vector scores alone do not force a literal
+word match on a free-form question.
+
+`نمایش پیشنهادهای نزدیک` opens the remaining list once within five minutes.
+The bot reads the referenced passages again without a second embedding call.
+A deleted or replaced passage disappears from the list. An unmatched bare
+code never offers approximate results. `/ask` never cites suggestions.
 
 ## Provision
 

@@ -127,14 +127,29 @@ def button_totals(groups: dict[str, list[Result]]) -> dict:
     }
 
 
+def replay_buttons(path: Path) -> dict:
+    groups = verify(path)
+    current = {
+        name: replay(name, rows, quantities=True, suggestions=True) for name, rows in groups.items()
+    }
+    return button_totals(current)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     stages = parser.add_mutually_exclusive_group()
     stages.add_argument("--quantities", action="store_true", help="Replay the measurement check")
-    stages.add_argument("--suggestions", action="store_true", help="Replay the suggestion lists")
+    stages.add_argument(
+        "--suggestions",
+        type=Path,
+        nargs="?",
+        const=FOLDER / "pilot-quantities.json",
+        metavar="REPORT",
+        help="Apply the current shortlist rule to a recording, using the same ranked passages",
+    )
     args = parser.parse_args()
     if args.suggestions:
-        counts = button_totals(verify(FOLDER / "pilot-suggestions.json"))
+        counts = replay_buttons(args.suggestions)
     else:
         filename = "pilot-quantities.json" if args.quantities else "pilot-evidence.json"
         counts = totals(verify(FOLDER / filename))

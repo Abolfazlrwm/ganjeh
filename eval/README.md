@@ -652,6 +652,71 @@ decisions and counts locally without downloading a model:
 PYTHONPATH=core/src python -m eval.replay_evidence --quantities
 ```
 
+### Which suggestions are worth opening?
+
+For `قیمت کیف نمدی چقدر بود؟`, a receipt for the felt bag is useful even
+when it does not give the price. A price for a leather bag is not.
+
+The filter only removes passages from the existing shortlist. It cannot
+promote a suggestion to a direct reply, change the order or draw on another
+chunk of the same item. It runs before the bot stores a button. No survivors
+means no button. A free paraphrase with close vector scores can still have
+no shared words, so the pilot keeps those candidates unless it has a more
+specific reason to check them.
+
+**Paired replay, not clicks.** Both recordings use synthetic, single-author
+notebooks inspected during development. Replay the same candidate IDs and
+measurement checks with and without the shortlist filter. The older recording
+predates the measurement check, so the replay applies it on both sides.
+The two recordings overlap. Do not add the rows or compare them as cohorts.
+
+The button columns count only questions with no target in the notebook.
+The last column counts targets found only by opening the previous button
+and still available after filtering. Each target is checked per query.
+
+| Recorded rankings | Queries | No target | Button before | Button after | Extra targets kept |
+|---|---:|---:|---:|---:|---:|
+| Xeon, eight notebooks | 778 | 210 | 175 | 21 | 15/15 |
+| EPYC, seven notebooks | 688 | 180 | 146 | 19 | 16/16 |
+
+On the eight notebooks, 34 of 210 no-target questions showed a note immediately
+in both modes. Opening every button would show notes for 209 before and 55
+after, including those 34. For single-target questions the first five hits
+included the target in 503/564 direct replies and 518/564 expanded lists,
+unchanged. A button on a no-target question is not necessarily a mistake:
+the note may point to a receipt, a ticket or someone to ask.
+
+**Separate shortlist test.** I [fixed the labels](https://github.com/Abolfazlrwm/ganjeh/commit/6cab666eb304587c18b229042d0c44ea2dc161a5)
+for [32 lists](pilot/suggestions.jsonl) before implementing the filter. These
+are synthetic candidates from one author, not model output. I used the
+failures to refine the rules, so this is regression coverage, not a blind
+evaluation. `partial` means the earlier checks found a missing or conflicting
+detail. Each label applies to one passage, not to a whole list.
+
+| Label | Before | After |
+|---|---:|---:|
+| Answers | 15 | 15 |
+| Useful context | 10 | 10 |
+| Unrelated | 71 | 13 |
+
+A short paraphrase with no shared words can still be dropped. In the other
+direction, keeping free recall leaves 2 of 11 entirely unrelated lists
+visible. These judgements are separate from the notebook counts.
+
+Replay the [Xeon](results/notebooks/pilot-quantities.json) and
+[EPYC](results/notebooks/pilot-evidence.json) rankings from the repository
+root without a model, database or network connection:
+
+```sh
+PYTHONPATH=core/src python -m eval.replay_evidence --suggestions
+PYTHONPATH=core/src python -m eval.replay_evidence --suggestions eval/results/notebooks/pilot-evidence.json
+```
+
+For a fresh model run use the same pilot workflow as above. In each recorded
+query, `before_suggestions` reconstructs the previous expanded list. A missing
+`suggestions` field keeps it, `[]` removes the button and a nonempty array is
+an ordered subset. The `suggestion_changes` counts exclude direct replies.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note
