@@ -159,10 +159,17 @@ jobs:
               probe = report[name]["batch_probe"]
               assert probe["passages"] == report[name]["documents"]
               assert 0 <= probe["changed"] <= probe["passages"]
+              changed = report[name]["suggestion_changes"]
+              assert not changed["lost_targets"], (name, changed)
+              assert changed["buttons_after"] == report[name]["suggestion_buttons"]
               for stage in ("evidence_changes", "quantity_changes"):
                   changes = report[name][stage]
                   for key in ("lost_targets", "lost_at_1", "lost_expanded", "new_false"):
                       assert not changes[key], (name, stage, key, changes[key])
+          judged = report["judged_suggestions"]
+          for label in ("answer", "context"):
+              assert judged["after"][label] == judged["before"][label]
+          assert judged["after"]["other"] < judged["before"]["other"]
           assert report["details"]["evidence_changes"]["prevented_false"] > 0
           assert report["details"]["quantity_changes"]["prevented_false"] > 0
           assert report["quantities"]["quantity_changes"]["prevented_false"] > 0

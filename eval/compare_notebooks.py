@@ -14,6 +14,7 @@ from statistics import median
 from time import perf_counter_ns
 from typing import TYPE_CHECKING
 
+from ganjeh_core.search.evidence import suggestion_positions
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import MemoryIndex
 from ganjeh_core.search.scoring import ChunkHit, collapse_to_items, rrf_fuse, within_margin
@@ -40,6 +41,7 @@ class Result:
     wording: list[str] | None = None  # None: unchanged, []: opposite side only.
     evidence: list[str] | None = None  # Ordered subset, [] for suggestions only.
     quantity: list[str] | None = None
+    suggestions: list[str] | None = None  # [] suppresses the button, not the first reply.
 
     @property
     def before_topic(self) -> list[str]:
@@ -62,11 +64,17 @@ class Result:
         return self.before_quantity if self.quantity is None else self.quantity
 
     @property
-    def expanded(self) -> list[str]:
+    def before_suggestions(self) -> list[str]:
         return self.quantity or self.evidence or self.wording or self.hybrid
 
     @property
+    def expanded(self) -> list[str]:
+        return self.before_suggestions if self.suggestions is None else self.suggestions
+
+    @property
     def partial(self) -> bool:
+        if self.suggestions == []:
+            return False
         if self.quantity is not None:
             return not self.quantity
         if self.evidence is not None:
@@ -183,6 +191,77 @@ def evidence_changes(rows: list[Result], *, quantity: bool = False) -> dict[str,
     }
 
 
+def suggestion_changes(rows: list[Result]) -> dict[str, int]:
+    buttons = remaining = absent = still_absent = 0
+    found = lost = entries = kept = absent_entries = absent_kept = 0
+    for row in rows:
+        before, after = row.before_suggestions, row.expanded
+        if row.first_reply:
+            if row.suggestions is not None or after != row.first_reply:
+                raise ValueError("A suggestion decision changed a direct reply")
+            continue
+        if after != [key for key in before if key in after]:
+            raise ValueError("Suggestions must keep the original candidates and order")
+        if not before:
+            continue
+        buttons += 1
+        remaining += bool(after)
+        entries += len(before)
+        kept += len(after)
+        if not row.expected:
+            absent += 1
+            still_absent += bool(after)
+            absent_entries += len(before)
+            absent_kept += len(after)
+        targets = set(row.expected).intersection(before)
+        found += len(targets)
+        lost += len(targets.difference(after))
+    return {
+        "buttons_before": buttons,
+        "buttons_after": remaining,
+        "entries_before": entries,
+        "entries_after": kept,
+        "absent_buttons_before": absent,
+        "absent_buttons_after": still_absent,
+        "absent_entries_before": absent_entries,
+        "absent_entries_after": absent_kept,
+        "targets_before": found,
+        "targets_after": found - lost,
+        "lost_targets": lost,
+    }
+
+
+def judged_suggestions(hashes: dict[str, str]) -> dict:
+    """Judge fixed candidate lists, independently of whether E5 would show the button."""
+    relative = "pilot/suggestions.jsonl"
+    raw = (HERE / relative).read_bytes()
+    hashes[relative] = hashlib.sha256(raw).hexdigest()
+    before: Counter[str] = Counter()
+    after: Counter[str] = Counter()
+    total = empty = unhelpful = still_unhelpful = 0
+    for line in raw.splitlines():
+        case = json.loads(line)
+        texts = [entry["text"] for entry in case["candidates"]]
+        labels = [entry["label"] for entry in case["candidates"]]
+        chosen = suggestion_positions(case["query"], texts, partial=case["partial"])
+        assert chosen == sorted(set(chosen)) and set(chosen) <= set(range(len(texts)))
+        total += 1
+        empty += not chosen
+        before.update(labels)
+        after.update(labels[i] for i in chosen)
+        if set(labels) == {"other"}:
+            unhelpful += 1
+            still_unhelpful += bool(chosen)
+    return {
+        "lists": total,
+        "hidden": empty,
+        "other_only_before": unhelpful,
+        "other_only_after": still_unhelpful,
+        "before": dict(before),
+        "after": dict(after),
+    }
+
+
 def search_text(message: str) -> str:
     if message.startswith("/search "):
         return message.removeprefix("/search ").strip()
@@ -279,7 +358,7 @@ def replay(
         lookup = is_lookup(prompt)
         topic_supported = None
         deferred = None
-        wording = evidence = quantity = None
+        wording = evidence = quantity = suggestions = None
         if on_demand is None or lookup:
             raw = [] if lookup else vectors(prompt)
             hybrid = ranked(keyword, raw)
@@ -307,6 +386,9 @@ def replay(
                 evidence = [labels[hit.item_id] for hit in eligible.hits]
             if checked is not eligible:
                 quantity = [labels[hit.item_id] for hit in checked.hits]
+            final = pilot_search.refine_suggestions(prompt, passages, checked)
+            if final is not checked:
+                suggestions = [labels[hit.item_id] for hit in final.suggestions]
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
             # Vector-only is a separate control, outside the timed hybrid lookup.
@@ -325,12 +407,13 @@ def replay(
             ranked([], vector),
             hybrid,
             vector[0].score,
-            neighbors,
-            deferred,
-            topic_supported,
-            wording,
-            evidence,
-            quantity,
+            neighbors=neighbors,
+            deferred=deferred,
+            topic_supported=topic_supported,
+            wording=wording,
+            evidence=evidence,
+            quantity=quantity,
+            suggestions=suggestions,
         )
         if on_demand is not None:
             # Score the previous policy outside the timer, without a second document pass.
@@ -353,8 +436,12 @@ def replay(
                 assert [labels[h.item_id] for h in checked.hits] == result.first_reply
                 assert [
                     labels[h.item_id] for h in checked.hits or checked.suggestions
+                ] == result.before_suggestions
+                assert final.hits == checked.hits and not (final.hits and final.suggestions)
+                assert [
+                    labels[h.item_id] for h in final.hits or final.suggestions
                 ] == result.expanded
-                assert (checked.topic_supported is False) == result.partial
+                assert (final.topic_supported is False) == result.partial
         rows.append(result)
     return rows, {
         "index_ms": index_ms,
@@ -392,6 +479,7 @@ def notebook_report(
     splits = ["dev", "test", "pilot"]
     if on_demand:
         splits.extend(PAIRED)
+        summary["judged_suggestions"] = judged_suggestions(hashes)
     for split in splits:
         docs, searches = load(split, hashes)
         index = MemoryIndex(
@@ -424,6 +512,8 @@ def notebook_report(
             summary[split]["before_quantity"] = metrics(rows, "before_quantity")
             summary[split]["quantity_changes"] = evidence_changes(rows, quantity=True)
             summary[split]["first_reply"] = metrics(rows, "first_reply")
+            summary[split]["before_suggestions"] = metrics(rows, "before_suggestions")
+            summary[split]["suggestion_changes"] = suggestion_changes(rows)
             summary[split]["expanded"] = metrics(rows, "expanded")
             summary[split]["wording_matches"] = sum(bool(row.wording) for row in rows)
             summary[split]["opposite_side"] = sum(row.wording == [] for row in rows)

@@ -55,6 +55,9 @@ def validate(report: dict, raw: bytes) -> Recording:
         raise ValueError("Expected every pilot notebook")
     hashes: dict[str, str] = {}
     groups = {}
+    if "before_suggestions" in report["screening"]:
+        fixed = "pilot/suggestions.jsonl"
+        hashes[fixed] = hashlib.sha256((HERE / fixed).read_bytes()).hexdigest()
     for split in splits:
         docs, cases = load(split, hashes)
         section = report[split]
@@ -73,7 +76,14 @@ def validate(report: dict, raw: bytes) -> Recording:
                 or row.best_cosine != row.neighbors[0]
             ):
                 raise ValueError(f"Missing pilot scores: {split}")
-            for ids in (row.keyword, row.vector, row.hybrid, row.first_reply, row.expanded):
+            for ids in (
+                row.keyword,
+                row.vector,
+                row.hybrid,
+                row.first_reply,
+                row.before_suggestions,
+                row.expanded,
+            ):
                 if len(ids) > 5 or len(ids) != len(set(ids)) or not set(ids) <= docs.keys():
                     raise ValueError(f"Invalid ranking: {split}")
         for mode in ("first_reply", "expanded"):

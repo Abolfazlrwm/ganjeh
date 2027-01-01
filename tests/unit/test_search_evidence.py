@@ -1,4 +1,4 @@
-from ganjeh_core.search.evidence import supported_positions
+from ganjeh_core.search.evidence import suggestion_positions, supported_positions
 
 
 def test_price_belongs_to_the_same_product_and_clause() -> None:
@@ -139,3 +139,57 @@ def test_a_shared_word_does_not_move_a_measurement_between_clauses() -> None:
     ]
     assert supported_positions("چند متر پارچه پرده بالکن خریدم؟", notes) == [1]
     assert supported_positions("چند متر پارچه پرده پنجره خریدم؟", notes) == [0]
+
+
+def test_suggestions_keep_context_but_do_not_borrow_another_price() -> None:
+    notes = [
+        "کتاب هندسه را از بازار خریدم. قیمت کتاب حسابان ۲۰۰ هزار تومان بود.",
+        "رسید کتاب هندسه در پاکت است.",
+        "برای هندسه یک پرگار خریدم.",
+        "کتاب هندسه را از فروشگاه دانشگاه گرفتم.",
+    ]
+    query = "قیمت کتاب هندسه"
+    assert supported_positions(query, notes) == []
+    assert suggestion_positions(query, notes, partial=True) == [1, 3]
+    assert suggestion_positions("قیمت تلفن رومیزی", ["چراغ رومیزی فروخته شد."], partial=True) == []
+
+
+def test_a_schedule_can_point_to_a_ticket_but_not_another_destination() -> None:
+    notes = [
+        "بلیت قطار کرمان در کیف است. زمان حرکت روی بلیت چاپ شده.",
+        "ساعت حرکت قطار کاشان روی تابلو است.",
+        "بلیت قطار را پس دادم. برای کرمان با اتوبوس برویم.",
+    ]
+    assert suggestion_positions("ساعت حرکت قطار کرمان", notes, partial=True) == [0]
+    assert (
+        suggestion_positions("تاریخ برگشت قطار زنجان", ["پرواز برگشت از زنجان"], partial=True) == []
+    )
+
+
+def test_an_incompatible_measurement_is_not_a_hint_even_on_an_uncertain_page() -> None:
+    notes = ["ارتفاع کمد ۲۱۰ سانت است.", "عرض قاب ۹۰ سانت است.", "اندازه کمد روی نقشه است."]
+    for partial in (False, True):
+        assert suggestion_positions("عرض کمد چند سانت است؟", notes, partial=partial) == [2]
+
+
+def test_shortlist_handles_spelling_without_pooling_passages() -> None:
+    notes = ["بلیت کنسرت", "بلیط قطار", "کنسرت لغو شد.", "عکس بلیت کنسرت را گرفتم."]
+    assert suggestion_positions("بلیط کنسرت", notes, partial=False) == [0, 3]
+    assert suggestion_positions("بلیط کنرست", notes, partial=False) == [0, 3]
+    assert suggestion_positions("بلیت کنسرت", notes[1:3], partial=True) == []
+
+
+def test_uncertain_vectors_alone_do_not_require_literal_words_in_free_recall() -> None:
+    notes = ["قلم نوری را به بخش طراحی برگرداندم.", "وسایل رنگ روغن در کارتن است."]
+    assert suggestion_positions("با چی روی صفحه نقاشی بکشم؟", notes, partial=False) == [0, 1]
+    assert suggestion_positions("drawing tablet؟", notes, partial=False) == [0, 1]
+    assert suggestion_positions("تبلت نقاشی", notes, partial=False) == []
+
+
+def test_handover_needs_the_object_and_the_action_in_the_same_section() -> None:
+    notes = [
+        "جعبه ابزار را به نادر امانت دادم.",
+        "جعبه ابزار را گرفتم. کیف را به نادر امانت دادم.",
+        "فلوت را به نادر امانت دادم.",
+    ]
+    assert suggestion_positions("جعبه وسایلم رو به کی قرض دادم؟", notes, partial=True) == [0]

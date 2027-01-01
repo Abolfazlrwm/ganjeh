@@ -8,15 +8,26 @@ from dataclasses import replace
 from pathlib import Path
 
 from eval.compare_cpu import read_run
-from eval.compare_notebooks import HERE, Result, evidence_changes, load, metrics, search_text
-from ganjeh_core.search.evidence import detail_positions, screen_positions
+from eval.compare_notebooks import (
+    HERE,
+    Result,
+    evidence_changes,
+    judged_suggestions,
+    load,
+    metrics,
+    search_text,
+    suggestion_changes,
+)
+from ganjeh_core.search.evidence import detail_positions, screen_positions, suggestion_positions
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import MemoryIndex
 
 FOLDER = HERE / "results" / "notebooks"
 
 
-def replay(split: str, rows: list[Result], *, quantities: bool = False) -> list[Result]:
+def replay(
+    split: str, rows: list[Result], *, quantities: bool = False, suggestions: bool = False
+) -> list[Result]:
     notes, cases = load(split, {})
     labels = list(notes)
     index = MemoryIndex(None)
@@ -43,21 +54,30 @@ def replay(split: str, rows: list[Result], *, quantities: bool = False) -> list[
                 prior = [before[pos] for pos in details]
             if positions is not None:
                 after = [before[pos] for pos in positions]
-        checked.append(
-            replace(
-                row,
-                evidence=prior if prior != before else None,
-                quantity=after if after != prior else None,
-            )
+        result = replace(
+            row,
+            evidence=prior if prior != before else None,
+            quantity=after if after != prior else None,
+            suggestions=None,
         )
+        if suggestions and not result.first_reply and result.before_suggestions:
+            candidates = result.before_suggestions
+            texts = [notes[key] for key in candidates]
+            positions = suggestion_positions(query, texts, partial=result.partial)
+            if len(positions) != len(candidates):
+                result.suggestions = [candidates[pos] for pos in positions]
+        checked.append(result)
     return checked
 
 
 def verify(path: Path) -> dict[str, list[Result]]:
     report, groups = read_run(path)
     quantities = "before_quantity" in report["screening"]
+    suggestions = "before_suggestions" in report["screening"]
+    if suggestions and judged_suggestions({}) != report["judged_suggestions"]:
+        raise ValueError("Different results on the fixed suggestion lists")
     for split, rows in groups.items():
-        replayed = replay(split, rows, quantities=quantities)
+        replayed = replay(split, rows, quantities=quantities, suggestions=suggestions)
         for i, (record, checked) in enumerate(zip(rows, replayed, strict=True)):
             if record != checked:
                 raise ValueError(f"Evidence decision changed: {split}/{i}")
@@ -71,6 +91,14 @@ def verify(path: Path) -> dict[str, list[Result]]:
                 raise ValueError(f"Incorrect quantity baseline: {split}")
             if evidence_changes(rows, quantity=True) != section["quantity_changes"]:
                 raise ValueError(f"Incorrect quantity counts: {split}")
+        if suggestions:
+            if metrics(rows, "before_suggestions") != section["before_suggestions"]:
+                raise ValueError(f"Incorrect button baseline: {split}")
+            if suggestion_changes(rows) != section["suggestion_changes"]:
+                raise ValueError(f"Incorrect button counts: {split}")
+            buttons = sum(not row.first_reply and bool(row.expanded) for row in rows)
+            if buttons != section["suggestion_buttons"]:
+                raise ValueError(f"Incorrect number of buttons: {split}")
     return groups
 
 
@@ -88,10 +116,26 @@ def totals(groups: dict[str, list[Result]]) -> dict:
     return counts
 
 
+def button_totals(groups: dict[str, list[Result]]) -> dict:
+    rows = [row for records in groups.values() for row in records]
+    return {
+        "first_reply": metrics(rows, "first_reply"),
+        "before_suggestions": metrics(rows, "before_suggestions"),
+        "expanded": metrics(rows, "expanded"),
+        "suggestion_changes": suggestion_changes(rows),
+        "judged_suggestions": judged_suggestions({}),
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--quantities", action="store_true", help="Replay the later measurement check"
-    )
-    filename = "pilot-quantities.json" if parser.parse_args().quantities else "pilot-evidence.json"
-    print(json.dumps(totals(verify(FOLDER / filename)), indent=2))
+    stages = parser.add_mutually_exclusive_group()
+    stages.add_argument("--quantities", action="store_true", help="Replay the measurement check")
+    stages.add_argument("--suggestions", action="store_true", help="Replay the suggestion lists")
+    args = parser.parse_args()
+    if args.suggestions:
+        counts = button_totals(verify(FOLDER / "pilot-suggestions.json"))
+    else:
+        filename = "pilot-quantities.json" if args.quantities else "pilot-evidence.json"
+        counts = totals(verify(FOLDER / filename))
+    print(json.dumps(counts, indent=2))

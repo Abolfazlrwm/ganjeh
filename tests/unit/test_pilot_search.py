@@ -353,3 +353,24 @@ def test_evidence_deferral_does_not_restore_previously_filtered_notes() -> None:
     assert not current.hits and current.suggestions == prior.hits
     assert current.topic_supported is False
     assert search.check_evidence(query, [], notes, current) is current
+
+
+def test_refine_suggestions_reads_only_the_selected_chunks_and_keeps_their_order() -> None:
+    passages = [
+        search.Passage(10, 1, "نمایشگر اتاق کار"),
+        search.Passage(11, 1, "کابل برق"),
+        search.Passage(17, 2, "نمایشگر کارگاه"),
+        search.Passage(18, 3, "نمایشگر قدیمی"),
+        search.Passage(19, 4, "نمایشگر دیگری کنار در است."),
+    ]
+    hits = search.rrf_fuse(
+        [ChunkHit(18, 3, 3.0), ChunkHit(11, 1, 2.0), ChunkHit(17, 2, 1.0)], [], limit=5
+    )
+    direct = search.SearchPage(hits)
+    assert search.refine_suggestions("یخچال", passages, direct) is direct
+    page = search.SearchPage([], suggestions=hits, topic_supported=False)
+    kept = search.refine_suggestions("مانیتور", passages, page)
+    assert kept.suggestions == [hits[0], hits[2]]
+    assert not kept.hits and kept.topic_supported is False
+    assert search.refine_suggestions("یخچال", passages, page) == search.SearchPage([])
+    assert search.refine_suggestions("مانیتور", passages, kept) is kept

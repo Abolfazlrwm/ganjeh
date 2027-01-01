@@ -6,6 +6,7 @@ import re
 from collections.abc import Sequence
 from itertools import pairwise
 
+from ganjeh_core.search.finglish import respell_for_vectors, respelling_terms
 from ganjeh_core.search.quantities import (
     NUMBER,
     RELATIVE_DAY,
@@ -293,3 +294,92 @@ def screen_positions(
 
 def supported_positions(query: str, passages: Sequence[str]) -> list[int] | None:
     return screen_positions(query, passages)[1]
+
+
+_CONVERSATION = _words(
+    r"ایا|اگه|اگر|که|چرا|چجوری|چطوری|چیه|چنده|کیه|کجاس|بود|بودم|شد|میشه|میتونم|دارم|کردم|دادم"
+)
+_HANDOVERS = (
+    _words(r"(?:امانت|قرض) (?:داد|سپرد)\w*"),
+    _words(r"پس (?:داد|فرستاد)\w*|برگردان\w*|برگشت\w*|عودت داد\w*"),
+)
+
+
+def _competing_value(quantity: Quantity, text: str) -> bool:
+    # A receipt without a price can help. A price for another object can mislead.
+    if quantity.kind == "count":
+        return False
+    value = fold(text).replace(ZWNJ, "")
+    if quantity.kind == "calendar":
+        present = bool(_DURATION.search(value))
+    else:
+        present = _has_detail(quantity.kind, value)
+    return present and not _bound(quantity, text)
+
+
+def _suggestion_subject(
+    prompt: str, kind: str | None, quantity: Quantity | None
+) -> tuple[str, ...]:
+    head = _BREAK.split(prompt, maxsplit=1)[0]
+    head = _LOOKUP.sub("", head, count=1)
+    phrase = _subject(head) or _subject(prompt)
+    if kind in {"price", "cost"} and (price := _COST.match(head)):
+        # In a price lookup, ساعت and تلفن can name the object itself.
+        phrase = tuple(word for word in concepts(head[price.end() :]) if word not in STOPWORDS)
+    elif quantity and quantity.names:
+        phrase = quantity.names
+        if quantity.purpose:
+            phrase += (quantity.purpose,)
+    if kind:
+        phrase = tuple(word for word in phrase if word not in _GENERIC) or phrase
+    return phrase
+
+
+def suggestion_positions(query: str, passages: Sequence[str], *, partial: bool) -> list[int]:
+    """Prune an existing shortlist. A weak vector lead is not a topic conflict."""
+    unchanged = list(range(len(passages)))
+    if respelling_terms(query):
+        known = {term for text in passages for term in tokenize(text)}
+        query = respell_for_vectors(query, known)
+        if not partial and query.strip(" ?؟").isascii() and known.isdisjoint(tokenize(query)):
+            return unchanged
+    prompt = fold(query).replace(ZWNJ, "").strip(" ?؟")
+    boundary = _BREAK.search(prompt)
+    kind = _requested_detail(prompt)
+    quantity = requested_quantity(prompt, kind)
+    # A free paraphrase may share no words with the answer. Uncertainty
+    # alone is not enough to turn a natural question into a keyword lookup.
+    named = (
+        bool(quantity and quantity.names)
+        or _NAMED.match(prompt) is not None
+        or kind in {"phone", "tracking"}
+    )
+    if not partial and not named and (boundary or _CONVERSATION.search(prompt)):
+        return unchanged
+
+    phrase = _suggestion_subject(prompt, kind, quantity)
+    if not phrase:
+        return [] if partial else unchanged
+
+    focus = set(phrase)
+    event = None
+    if not kind and boundary and boundary[0] in {"را", "رو"}:
+        # Look after the object marker, not in a noun such as «تاریخ برگشت».
+        action = prompt[boundary.end() :]
+        event = next((pattern for pattern in _HANDOVERS if pattern.search(action)), None)
+    kept = []
+    for i, text in enumerate(passages):
+        if quantity and _competing_value(quantity, text):
+            continue
+        for section in _sections(text, kind):
+            words = concepts(section)
+            shared = _matched(focus, words, section)
+            if not shared or _conflict(phrase, words, focus - shared):
+                continue
+            # A borrowed object may be described rather than named exactly.
+            if shared == focus or (
+                event and phrase[0] in shared and event.search(fold(section).replace(ZWNJ, ""))
+            ):
+                kept.append(i)
+                break
+    return kept

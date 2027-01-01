@@ -9,7 +9,7 @@ from sqlalchemy import select
 from ganjeh_core.answer import NOT_FOUND
 from ganjeh_core.db.models import User
 from ganjeh_worker import pilot_search
-from ganjeh_worker.search_replies import EXPIRED, NEARBY, PARTIAL, UNCERTAIN
+from ganjeh_worker.search_replies import EMPTY, EXPIRED, NEARBY, PARTIAL, UNCERTAIN
 from tests.integration import test_pilot
 from tests.integration.test_pilot_replay import saved_id, visible_ids
 from tests.integration.test_worker_flows import msg, say
@@ -34,9 +34,9 @@ def uncertain(w, monkeypatch):
 async def test_nearby_rechecks_the_archive_and_consumes_only_the_owners_button(
     w, uncertain, platform
 ):
-    query = "پرواز فردا"
-    saved = ["ساعت تحویل چاپخانه", "وسایل کوهنوردی"]
-    first, second = [saved_id(await say(w, msg(body, platform))) for body in saved]
+    query = "مانیتور"
+    saved = ["نمایشگر قدیمی را فروختم.", "نمایشگر جدید روی میز است.", "وسایل کوهنوردی"]
+    first, second, _ = [saved_id(await say(w, msg(body, platform))) for body in saved]
     no_answer = await say(w, msg(f"/ask {query}", platform))
     assert no_answer.startswith(NOT_FOUND) and "/search" in no_answer
     assert await say(w, msg(f"؟{query}", platform)) == UNCERTAIN
@@ -61,18 +61,18 @@ async def test_nearby_rechecks_the_archive_and_consumes_only_the_owners_button(
     assert await say(w, msg(f"/delete {first}", platform)) == "حذف شد."
     expanded = await click()
     assert visible_ids(expanded) == [second]
-    assert saved[1] in expanded and saved[0] not in expanded
+    assert saved[1] in expanded and saved[0] not in expanded and saved[2] not in expanded
     assert uncertain.embed_documents.call_count == calls
     assert await click() == EXPIRED
     assert not await w.redis.exists(key)
 
 
 async def test_no_suggestion_after_deletion_or_expiry(w, uncertain):
-    item = saved_id(await say(w, msg("لوازم سفر با قطار")))
+    item = saved_id(await say(w, msg("گذرنامه توی کمد است.")))
     assert (await say(w, msg("؟۰۰۵۹"))).startswith("چیزی پیدا نکردم")
     assert not w.adapters["telegram"].keyboards
     uncertain.embed_query.assert_not_called()
-    assert await say(w, msg("/search کلید")) == UNCERTAIN
+    assert await say(w, msg("/search پاسپورت")) == UNCERTAIN
     data = w.adapters["telegram"].keyboards[-1][0][0][1]
     assert await say(w, msg(f"/delete {item}")) == "حذف شد."
     assert await say(w, msg(callback_id="removed", callback_data=data)) == EXPIRED
@@ -83,10 +83,10 @@ async def test_no_suggestion_after_deletion_or_expiry(w, uncertain):
 async def test_missing_button_storage_does_not_disclose_uncertain_results(
     w, uncertain, monkeypatch
 ):
-    note = "بلیت سفر"
+    note = "رایانه روی میز است."
     await say(w, msg(note))
     monkeypatch.setattr(w.redis, "set", AsyncMock(side_effect=RedisError))
-    reply = await say(w, msg("؟قبض آب"))
+    reply = await say(w, msg("؟کامپیوتر"))
     assert "دوباره جست‌وجو کن" in reply and note not in reply
     assert not w.adapters["telegram"].keyboards
     monkeypatch.setattr(w.redis, "getdel", AsyncMock(return_value="unexpected text"))
@@ -95,19 +95,17 @@ async def test_missing_button_storage_does_not_disclose_uncertain_results(
 
 
 @pytest.mark.parametrize("platform", ["telegram", "bale"])
-async def test_wrong_subject_is_not_an_answer_even_in_a_one_note_archive(w, uncertain, platform):
+async def test_wrong_subject_creates_no_button_or_cached_list(w, uncertain, platform, monkeypatch):
     note = "کارت ورود به نمایشگاه چاپ توی جیب کت است."
     item = saved_id(await say(w, msg(note, platform)))
     query = "کارت ورود به خوابگاه رو کجا گذاشتم؟"
     answer = await say(w, msg(f"/ask {query}", platform))
     assert answer.startswith(NOT_FOUND) and "نمایشگاه" not in answer
-    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
-    label, data = w.adapters[platform].keyboards[-1][0][0]
-    assert label == NEARBY
-    counts = (uncertain.embed_query.call_count, uncertain.embed_documents.call_count)
-    expanded = await say(w, msg(platform=platform, callback_id="open", callback_data=data))
-    assert visible_ids(expanded) == [item]
-    assert counts == (uncertain.embed_query.call_count, uncertain.embed_documents.call_count)
+    save = AsyncMock(wraps=w.redis.set)
+    monkeypatch.setattr(w.redis, "set", save)
+    assert await say(w, msg(f"؟{query}", platform)) == EMPTY
+    assert not w.adapters[platform].keyboards
+    save.assert_not_awaited()
     direct = await say(w, msg("؟کارت ورود به نمایشگاه", platform))
     assert visible_ids(direct) == [item]
 
@@ -118,7 +116,7 @@ async def test_only_the_matching_side_supplies_an_answer(w, uncertain, platform)
     passenger = "آینه بغل سمت شاگرد را از اوراقی گرفتم."
     await say(w, msg(driver, platform))
     query = "آینهٔ راست رو نو خریدم یا دست‌دوم؟"
-    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
+    assert await say(w, msg(f"؟{query}", platform)) == EMPTY
     assert (await say(w, msg(f"/ask {query}", platform))).startswith(NOT_FOUND)
     expected = saved_id(await say(w, msg(passenger, platform)))
     reply = await say(w, msg(f"؟{query}", platform))
@@ -127,7 +125,7 @@ async def test_only_the_matching_side_supplies_an_answer(w, uncertain, platform)
     answer = await say(w, msg(f"/ask {query}", platform))
     assert "اوراقی" in answer and "راننده" not in answer
     assert await say(w, msg(f"/delete {expected}", platform)) == "حذف شد."
-    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
+    assert await say(w, msg(f"؟{query}", platform)) == EMPTY
 
 
 async def test_wording_never_draws_context_from_a_different_account(w, uncertain):
@@ -143,24 +141,26 @@ async def test_wording_never_draws_context_from_a_different_account(w, uncertain
 @pytest.mark.parametrize("platform", ["telegram", "bale"])
 @pytest.mark.parametrize("busy", [False, True])
 @pytest.mark.parametrize(
-    ("query", "note", "other", "source"),
+    ("query", "note", "other", "source", "has_context"),
     [
         (
             "قیمت کتاب فیزیک",
             "کتاب فیزیک را از غرفه روبه‌رو گرفتم.",
             "قیمت کتاب فیزیک برای من ۹۰ هزار تومان بود.",
             "قیمت کتاب فیزیک هشتاد هزار تومان بود.",
+            True,
         ),
         (
             "دمای فر برای پخت کروسان چند درجه است؟",
             "شیر ماست را تا دمای ۴۲ درجه خنک کنم.",
             "دمای فر برای پخت کروسان ۲۱۰ درجه است.",
             "برای پخت کروسان دمای فر را روی ۱۹۰ درجه تنظیم کنم.",
+            False,
         ),
     ],
 )
 async def test_ask_cites_only_a_quantity_for_the_right_subject(
-    w, uncertain, platform, busy, monkeypatch, query, note, other, source
+    w, uncertain, platform, busy, monkeypatch, query, note, other, source, has_context
 ):
     if busy:
         monkeypatch.setattr(pilot_search, "_on_cpu", AsyncMock(return_value=None))
@@ -171,18 +171,22 @@ async def test_ask_cites_only_a_quantity_for_the_right_subject(
     first = saved_id(await say(w, msg(note, platform)))
     await say(w, msg(other, platform, user=101))
     assert (await say(w, msg(f"/ask {query}", platform))).startswith(NOT_FOUND)
-    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
-    label, data = w.adapters[platform].keyboards[-1][0][0]
-    assert label == NEARBY
+    expected = PARTIAL if has_context else EMPTY
+    assert await say(w, msg(f"؟{query}", platform)) == expected
     calls = uncertain.embed_documents.call_count
     assert calls == (0 if busy else 2)
-    expanded = await say(w, msg(platform=platform, callback_id="nearby", callback_data=data))
-    assert visible_ids(expanded) == [first]
-    assert uncertain.embed_documents.call_count == calls
+    if has_context:
+        label, data = w.adapters[platform].keyboards[-1][0][0]
+        assert label == NEARBY
+        expanded = await say(w, msg(platform=platform, callback_id="nearby", callback_data=data))
+        assert visible_ids(expanded) == [first]
+        assert uncertain.embed_documents.call_count == calls
+    else:
+        assert not w.adapters[platform].keyboards
 
     second = saved_id(await say(w, msg(source, platform)))
     assert visible_ids(await say(w, msg(f"/search {query}", platform))) == [second]
     answer = await say(w, msg(f"/ask {query}", platform))
     assert source in answer and note not in answer and other not in answer
     assert await say(w, msg(f"/delete {second}", platform)) == "حذف شد."
-    assert await say(w, msg(f"؟{query}", platform)) == PARTIAL
+    assert await say(w, msg(f"؟{query}", platform)) == expected

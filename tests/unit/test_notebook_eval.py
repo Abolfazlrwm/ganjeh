@@ -14,6 +14,7 @@ from eval.compare_notebooks import (
     paired_changes,
     replay,
     search_text,
+    suggestion_changes,
 )
 from ganjeh_core.search.memory import MemoryIndex
 
@@ -484,3 +485,83 @@ def test_measurement_screen_replays_the_original_seven_notebooks() -> None:
     for row in rows:
         if row.variant == "identifier" or not row.before_quantity:
             assert row.before_quantity == row.first_reply
+
+
+def test_an_empty_shortlist_suppresses_the_button_not_the_previous_ranks() -> None:
+    rows = [
+        Result("control", ["a"], [], [], ["a"], 0.9),
+        Result(
+            "multiple", ["a", "b"], [], [], ["b", "c", "a"], 0.8, deferred=True, suggestions=["b"]
+        ),
+        Result("absent", [], [], [], ["x", "y"], 0.8, evidence=["x"], quantity=[], suggestions=[]),
+        Result("paraphrase", ["x"], [], [], ["y"], 0.8, deferred=True),
+    ]
+    assert rows[2].before_suggestions == ["x"]
+    assert rows[2].expanded == [] and not rows[2].partial
+    changes = suggestion_changes(rows)
+    assert changes["buttons_before"] == 3 and changes["buttons_after"] == 2
+    assert changes["absent_buttons_before"] == 1 and changes["absent_buttons_after"] == 0
+    assert changes["entries_before"] == 5 and changes["entries_after"] == 2
+    assert changes["targets_before"] == 2 and changes["targets_after"] == 1
+    assert changes["lost_targets"] == 1
+
+
+def test_reject_reordering_or_reviving_a_filtered_candidate() -> None:
+    import pytest
+
+    for changed in (["b", "a"], ["c"], ["a", "a"]):
+        row = Result(
+            "control",
+            ["a"],
+            [],
+            [],
+            ["a", "b", "c"],
+            0.8,
+            evidence=["a", "b"],
+            quantity=[],
+            suggestions=changed,
+        )
+        with pytest.raises(ValueError, match="order"):
+            suggestion_changes([row])
+    direct = Result("control", ["a"], [], [], ["a"], 0.8, suggestions=[])
+    with pytest.raises(ValueError, match="direct reply"):
+        suggestion_changes([direct])
+
+
+def test_fixed_suggestion_lists_separate_answers_from_useful_context() -> None:
+    from eval.compare_notebooks import HERE, judged_suggestions
+
+    raw = (HERE / "pilot/suggestions.jsonl").read_bytes()
+    cases = [json.loads(line) for line in raw.splitlines()]
+    assert len(cases) == len({case["query"] for case in cases}) == 32
+    assert Counter(case["partial"] for case in cases) == {True: 16, False: 16}
+    for case in cases:
+        texts = [entry["text"] for entry in case["candidates"]]
+        assert 1 <= len(texts) == len(set(texts)) <= 5
+    hashes = {}
+    scores = judged_suggestions(hashes)
+    assert hashes == {"pilot/suggestions.jsonl": hashlib.sha256(raw).hexdigest()}
+    assert scores["before"] == {"answer": 15, "context": 10, "other": 71}
+    for label in ("answer", "context"):
+        assert scores["after"][label] == scores["before"][label]
+    assert scores["after"]["other"] < scores["before"]["other"]
+    assert scores["other_only_after"] < scores["other_only_before"]
+
+
+def test_suggestions_keep_every_saved_target_on_both_cpu_recordings() -> None:
+    from eval.replay_evidence import FOLDER, replay, verify
+
+    for filename in ("pilot-evidence.json", "pilot-quantities.json"):
+        rows = []
+        for split, previous in verify(FOLDER / filename).items():
+            prior = replay(split, previous, quantities=True)
+            after = replay(split, previous, quantities=True, suggestions=True)
+            for old, new in zip(prior, after, strict=True):
+                assert old.first_reply == new.first_reply
+                assert old.expanded == new.before_suggestions
+                assert new.expanded == [key for key in old.expanded if key in new.expanded]
+                assert set(old.expected).intersection(old.expanded) <= set(new.expanded)
+            rows.extend(after)
+        changes = suggestion_changes(rows)
+        assert changes["targets_before"] > 0 and changes["lost_targets"] == 0
+        assert changes["absent_buttons_after"] < changes["absent_buttons_before"]

@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from ganjeh_core.db.models import Chunk
 from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
 from ganjeh_core.search.confidence import Separation
-from ganjeh_core.search.evidence import screen_positions
+from ganjeh_core.search.evidence import screen_positions, suggestion_positions
 from ganjeh_core.search.finglish import respell_for_vectors, respelling_terms
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import rank_vectors
@@ -281,6 +281,22 @@ def check_evidence(
     return review_evidence(query, keyword, passages, page)[1]
 
 
+def refine_suggestions(query: str, passages: list[Passage], page: SearchPage) -> SearchPage:
+    if page.hits or not page.suggestions:
+        return page
+    by_chunk = {p.chunk_id: p.text for p in passages}
+    kept = suggestion_positions(
+        query,
+        [by_chunk[hit.chunk_id] for hit in page.suggestions],
+        partial=page.topic_supported is False,
+    )
+    if not kept:
+        return SearchPage([])
+    if len(kept) == len(page.suggestions):
+        return page
+    return replace(page, suggestions=[page.suggestions[i] for i in kept])
+
+
 class PilotSearch(PgSearch):
     async def search_page(
         self,
@@ -297,6 +313,10 @@ class PilotSearch(PgSearch):
         keyword = await self.keyword(session, ctx, query, tag=tag, day=day)
         passages = await self._passages(session, ctx, query, limit=limit, tag=tag, day=day)
 
+        def finish(page: SearchPage) -> SearchPage:
+            checked = check_evidence(query, keyword, passages, page)
+            return refine_suggestions(query, passages, checked)
+
         def retrieve(provider: EmbeddingProvider) -> SearchPage:
             _, _, page = search_with_wording(
                 provider,
@@ -308,12 +328,12 @@ class PilotSearch(PgSearch):
                 margin=self.vector_margin,
                 floor=self.fallback_min_cosine,
             )
-            return check_evidence(query, keyword, passages, page)
+            return finish(page)
 
         if passages and (page := await _on_cpu(retrieve)) is not None:
             return page
         fallback = SearchPage(rrf_fuse(keyword, [], limit=limit))
-        return check_evidence(query, keyword, passages, fallback) if passages else fallback
+        return finish(fallback) if passages else fallback
 
     async def vector(
         self,
