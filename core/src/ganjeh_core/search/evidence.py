@@ -47,7 +47,7 @@ _PHONE = _words(r"شماره (?:تلفن|تماس|موبایل|همراه|داخ
 _TRACKING = _words(r"(?:شماره|کد|شناسه) (?:پیگیری|رهگیری|مرسوله|سفارش)")
 
 
-def _requested_detail(prompt: str) -> str | None:
+def requested_detail(prompt: str) -> str | None:
     if re.search(r"(?:از کی|از کجا|کجا) (?:بپرسم|بگیرم|نوشتم|پیدا)", prompt):
         return None
     if _PHONE.search(prompt):
@@ -77,7 +77,7 @@ def _requested_detail(prompt: str) -> str | None:
     return None
 
 
-def _has_detail(kind: str, passage: str) -> bool:
+def has_detail(kind: str, passage: str) -> bool:
     if kind == "phone":
         return bool(
             re.search(r"\bداخلی\s*[:：]?\s*\d+", passage)
@@ -221,7 +221,7 @@ def _sections(text: str, kind: str | None) -> list[str]:
 def detail_positions(query: str, passages: Sequence[str]) -> list[int] | None:
     """Return eligible hit positions, [] to defer, or None to leave the ranking alone."""
     prompt = fold(query).replace(ZWNJ, "").strip(" ?؟")
-    kind = _requested_detail(prompt)
+    kind = requested_detail(prompt)
     title = _LOOKUP.match(prompt) if not _BREAK.search(prompt) else None
     phrase = _subject(_BREAK.split(prompt, maxsplit=1)[0])
     if not kind and not title and not 2 <= len(phrase) <= 5:
@@ -248,7 +248,7 @@ def detail_positions(query: str, passages: Sequence[str]) -> list[int] | None:
                 # from a less specific hit, even another sentence of the same note.
                 if phrase and any(len(w) >= 3 for w in shared):
                     required = max(required, len(shared))
-                if not _has_detail(kind, fold(section).replace(ZWNJ, "")):
+                if not has_detail(kind, fold(section).replace(ZWNJ, "")):
                     continue
             best = max(best, len(shared))
         if best >= 0:
@@ -269,7 +269,7 @@ def _bound(quantity: Quantity, text: str) -> bool:
             if quantity.kind == "calendar":
                 if _DAY.search(fact) or RELATIVE_DAY.search(fact):
                     return True
-            elif (quantity.kind == "count" or _has_detail(quantity.kind, fact)) and quantity.owns(
+            elif (quantity.kind == "count" or has_detail(quantity.kind, fact)) and quantity.owns(
                 fact, terms
             ):
                 return True
@@ -284,7 +284,7 @@ def screen_positions(
     if eligible == []:
         return eligible, eligible
     prompt = fold(query).replace(ZWNJ, "").strip(" ?؟")
-    quantity = requested_quantity(prompt, _requested_detail(prompt))
+    quantity = requested_quantity(prompt, requested_detail(prompt))
     if quantity is None:
         return eligible, eligible
     indices = range(len(passages)) if eligible is None else eligible
@@ -305,6 +305,10 @@ _HANDOVERS = (
 )
 
 
+def handover_pattern(action: str) -> re.Pattern[str] | None:
+    return next((pattern for pattern in _HANDOVERS if pattern.search(action)), None)
+
+
 def _competing_value(quantity: Quantity, text: str) -> bool:
     # A receipt without a price can help. A price for another object can mislead.
     if quantity.kind == "count":
@@ -313,7 +317,7 @@ def _competing_value(quantity: Quantity, text: str) -> bool:
     if quantity.kind == "calendar":
         present = bool(_DURATION.search(value))
     else:
-        present = _has_detail(quantity.kind, value)
+        present = has_detail(quantity.kind, value)
     return present and not _bound(quantity, text)
 
 
@@ -345,7 +349,7 @@ def suggestion_positions(query: str, passages: Sequence[str], *, partial: bool) 
             return unchanged
     prompt = fold(query).replace(ZWNJ, "").strip(" ?؟")
     boundary = _BREAK.search(prompt)
-    kind = _requested_detail(prompt)
+    kind = requested_detail(prompt)
     quantity = requested_quantity(prompt, kind)
     # A free paraphrase may share no words with the answer. Uncertainty
     # alone is not enough to turn a natural question into a keyword lookup.
@@ -366,7 +370,7 @@ def suggestion_positions(query: str, passages: Sequence[str], *, partial: bool) 
     if not kind and boundary and boundary[0] in {"را", "رو"}:
         # Look after the object marker, not in a noun such as «تاریخ برگشت».
         action = prompt[boundary.end() :]
-        event = next((pattern for pattern in _HANDOVERS if pattern.search(action)), None)
+        event = handover_pattern(action)
     kept = []
     for i, text in enumerate(passages):
         if quantity and _competing_value(quantity, text):

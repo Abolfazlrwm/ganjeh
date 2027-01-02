@@ -11,13 +11,16 @@ from eval.compare_cpu import read_run
 from eval.compare_notebooks import (
     HERE,
     Result,
+    answer_changes,
     evidence_changes,
+    judged_answer_types,
     judged_suggestions,
     load,
     metrics,
     search_text,
     suggestion_changes,
 )
+from ganjeh_core.search.answer_types import screen_answer
 from ganjeh_core.search.evidence import detail_positions, screen_positions, suggestion_positions
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import MemoryIndex
@@ -26,8 +29,15 @@ FOLDER = HERE / "results" / "notebooks"
 
 
 def replay(
-    split: str, rows: list[Result], *, quantities: bool = False, suggestions: bool = False
+    split: str,
+    rows: list[Result],
+    *,
+    quantities: bool = False,
+    suggestions: bool = False,
+    answer_types: bool = False,
 ) -> list[Result]:
+    if answer_types and not (quantities and suggestions):
+        raise ValueError("Answer screening needs both measurement and shortlist decisions")
     notes, cases = load(split, {})
     labels = list(notes)
     index = MemoryIndex(None)
@@ -44,7 +54,8 @@ def replay(
             raise ValueError(f"Keyword ranking changed: {split}/{i}")
         before = row.before_evidence
         prior = after = before
-        if before and not is_lookup(query) and not any(hit.exact for hit in keyword):
+        exact = is_lookup(query) or any(hit.exact for hit in keyword)
+        if before and not exact:
             texts = [notes[key] for key in before]
             if quantities:
                 details, positions = screen_positions(query, texts)
@@ -59,13 +70,30 @@ def replay(
             evidence=prior if prior != before else None,
             quantity=after if after != prior else None,
             suggestions=None,
+            answer=None,
         )
-        if suggestions and not result.first_reply and result.before_suggestions:
+        if suggestions and not result.before_type and result.before_suggestions:
             candidates = result.before_suggestions
             texts = [notes[key] for key in candidates]
             positions = suggestion_positions(query, texts, partial=result.partial)
             if len(positions) != len(candidates):
                 result.suggestions = [candidates[pos] for pos in positions]
+        candidates = result.before_type_expanded
+        if (
+            answer_types
+            and not exact
+            and candidates
+            and (result.before_type or result.before_type_partial)
+        ):
+            choice = screen_answer(
+                query, [notes[k] for k in candidates], deferred=not result.before_type
+            )
+            if choice is not None:
+                direct, nearby = choice
+                result.answer = {
+                    "direct": [candidates[pos] for pos in direct],
+                    "nearby": [candidates[pos] for pos in nearby],
+                }
         checked.append(result)
     return checked
 
@@ -74,10 +102,15 @@ def verify(path: Path) -> dict[str, list[Result]]:
     report, groups = read_run(path)
     quantities = "before_quantity" in report["screening"]
     suggestions = "before_suggestions" in report["screening"]
+    answer_types = "before_type" in report["screening"]
+    if answer_types and judged_answer_types({}) != report["judged_answer_types"]:
+        raise ValueError("Different decisions on the paired fact questions")
     if suggestions and judged_suggestions({}) != report["judged_suggestions"]:
         raise ValueError("Different results on the fixed suggestion lists")
     for split, rows in groups.items():
-        replayed = replay(split, rows, quantities=quantities, suggestions=suggestions)
+        replayed = replay(
+            split, rows, quantities=quantities, suggestions=suggestions, answer_types=answer_types
+        )
         for i, (record, checked) in enumerate(zip(rows, replayed, strict=True)):
             if record != checked:
                 raise ValueError(f"Evidence decision changed: {split}/{i}")
@@ -99,6 +132,12 @@ def verify(path: Path) -> dict[str, list[Result]]:
             buttons = sum(not row.first_reply and bool(row.expanded) for row in rows)
             if buttons != section["suggestion_buttons"]:
                 raise ValueError(f"Incorrect number of buttons: {split}")
+        if answer_types:
+            for mode in ("before_type", "before_type_expanded"):
+                if metrics(rows, mode) != section[mode]:
+                    raise ValueError(f"Incorrect answer baseline: {split}/{mode}")
+            if answer_changes(rows) != section["answer_changes"]:
+                raise ValueError(f"Incorrect answer counts: {split}")
     return groups
 
 
@@ -135,6 +174,21 @@ def replay_buttons(path: Path) -> dict:
     return button_totals(current)
 
 
+def replay_answers(path: Path) -> dict:
+    rows = [
+        row
+        for split, prior in verify(path).items()
+        for row in replay(split, prior, quantities=True, suggestions=True, answer_types=True)
+    ]
+    modes = ("before_type", "first_reply", "before_type_expanded", "expanded")
+    return {
+        "queries": len(rows),
+        **{mode: metrics(rows, mode) for mode in modes},
+        "answer_changes": answer_changes(rows),
+        "judged_answer_types": judged_answer_types({}),
+    }
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     stages = parser.add_mutually_exclusive_group()
@@ -147,8 +201,18 @@ if __name__ == "__main__":
         metavar="REPORT",
         help="Apply the current shortlist rule to a recording, using the same ranked passages",
     )
+    stages.add_argument(
+        "--answer-types",
+        type=Path,
+        nargs="?",
+        const=FOLDER / "pilot-quantities.json",
+        metavar="REPORT",
+        help="Compare direct answers and optional suggestions on the same recorded candidates",
+    )
     args = parser.parse_args()
-    if args.suggestions:
+    if args.answer_types:
+        counts = replay_answers(args.answer_types)
+    elif args.suggestions:
         counts = replay_buttons(args.suggestions)
     else:
         filename = "pilot-quantities.json" if args.quantities else "pilot-evidence.json"

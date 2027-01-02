@@ -374,3 +374,33 @@ def test_refine_suggestions_reads_only_the_selected_chunks_and_keeps_their_order
     assert not kept.hits and kept.topic_supported is False
     assert search.refine_suggestions("یخچال", passages, page) == search.SearchPage([])
     assert search.refine_suggestions("مانیتور", passages, kept) is kept
+
+
+def test_answer_type_uses_the_cited_chunk_not_another_chunk_of_the_same_note() -> None:
+    passages = [
+        search.Passage(10, 1, "کلاه سفر دست سحر است."),
+        search.Passage(11, 1, "کلاه سفر آبی بود."),
+        search.Passage(12, 2, "کلاه سفر مشکی است."),
+        search.Passage(13, 3, "کلاه سفر قرمز بود."),
+    ]
+    query = "کلاه سفر چه رنگیه؟"
+    keyword = [ChunkHit(10, 1, 3.0), ChunkHit(13, 3, 2.0), ChunkHit(12, 2, 1.0)]
+    hits = search.rrf_fuse(keyword, [], limit=3)
+    page = search.check_answer_type(query, keyword, passages, search.SearchPage(hits))
+    assert page.hits == hits[1:] and not page.suggestions
+    missing = search.check_answer_type(query, keyword, passages, search.SearchPage(hits[:1]))
+    assert not missing.hits and missing.suggestions == hits[:1]
+    assert missing.topic_supported is False
+
+
+def test_answer_type_respects_exact_identifiers_and_weak_vector_deferrals() -> None:
+    passages = [search.Passage(7, 2, "جعبه ویولا را به سارا امانت دادم.")]
+    keyword = [ChunkHit(7, 2, 3.0, exact=True)]
+    page = search.SearchPage(search.rrf_fuse(keyword, [], limit=5))
+    assert search.check_answer_type("جعبه چه رنگی بود؟", keyword, passages, page) is page
+    question = "جعبه ویولا رو به کی قرض دادم؟"
+    weak = search.SearchPage([], suggestions=page.hits)
+    assert search.check_answer_type(question, [], passages, weak) is weak
+    partial = search.SearchPage([], suggestions=page.hits, topic_supported=False)
+    assert search.check_answer_type(question, [], passages, partial) == page
+    assert search.check_answer_type(question, keyword, passages, partial) is partial

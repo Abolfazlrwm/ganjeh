@@ -9,7 +9,7 @@ from sqlalchemy import select
 from ganjeh_core.answer import NOT_FOUND
 from ganjeh_core.db.models import User
 from ganjeh_worker import pilot_search
-from ganjeh_worker.search_replies import EMPTY, EXPIRED, NEARBY, PARTIAL, UNCERTAIN
+from ganjeh_worker.search_replies import EMPTY, EXPIRED, MISSING, NEARBY, UNCERTAIN
 from tests.integration import test_pilot
 from tests.integration.test_pilot_replay import saved_id, visible_ids
 from tests.integration.test_worker_flows import msg, say
@@ -171,7 +171,7 @@ async def test_ask_cites_only_a_quantity_for_the_right_subject(
     first = saved_id(await say(w, msg(note, platform)))
     await say(w, msg(other, platform, user=101))
     assert (await say(w, msg(f"/ask {query}", platform))).startswith(NOT_FOUND)
-    expected = PARTIAL if has_context else EMPTY
+    expected = MISSING["price"] if has_context else EMPTY
     assert await say(w, msg(f"؟{query}", platform)) == expected
     calls = uncertain.embed_documents.call_count
     assert calls == (0 if busy else 2)
@@ -190,3 +190,35 @@ async def test_ask_cites_only_a_quantity_for_the_right_subject(
     assert source in answer and note not in answer and other not in answer
     assert await say(w, msg(f"/delete {second}", platform)) == "حذف شد."
     assert await say(w, msg(f"؟{query}", platform)) == expected
+
+
+@pytest.mark.parametrize("platform", ["telegram", "bale"])
+@pytest.mark.parametrize("busy", [False, True])
+async def test_loan_is_not_a_colour_source(w, uncertain, platform, busy, monkeypatch):
+    if busy:
+        monkeypatch.setattr(pilot_search, "_on_cpu", AsyncMock(return_value=None))
+    loan = "جعبه ویولا را به بهار امانت دادم. قرار شد بعد از اجرا برگرداند."
+    colour = "جعبه ویولا سرمه‌ای است."
+    who = "جعبه سازم رو به کی قرض دادم؟"
+    which = "جعبه ویولا چه رنگیه؟"
+    uncertain.embed_query.return_value = [1.0, 0.0]
+    uncertain.embed_documents.side_effect = lambda texts: [
+        [1.0, 0.0] if colour in text else [0.99, 0.01] for text in texts
+    ]
+    first = saved_id(await say(w, msg(loan, platform)))
+    await say(w, msg("جعبه ویولا قرمز است.", platform, user=101))
+    assert visible_ids(await say(w, msg(f"؟{who}", platform))) == [first]
+    assert loan in await say(w, msg(f"/ask {who}", platform))
+    assert (await say(w, msg(f"/ask {which}", platform))).startswith(NOT_FOUND)
+    hint = await say(w, msg(f"؟{which}", platform))
+    assert hint == MISSING["color"] and "رنگ" in hint and "۵ دقیقه" in hint
+    label, data = w.adapters[platform].keyboards[-1][0][0]
+    assert label == NEARBY
+    expanded = await say(w, msg(platform=platform, callback_id="context", callback_data=data))
+    assert visible_ids(expanded) == [first]
+    second = saved_id(await say(w, msg(colour, platform)))
+    assert visible_ids(await say(w, msg(f"/search {which}", platform))) == [second]
+    answer = await say(w, msg(f"/ask {which}", platform))
+    assert colour in answer and loan not in answer and "قرمز" not in answer
+    assert await say(w, msg(f"/delete {second}", platform)) == "حذف شد."
+    assert await say(w, msg(f"؟{which}", platform)) == hint

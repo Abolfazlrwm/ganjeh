@@ -14,7 +14,8 @@ from statistics import median
 from time import perf_counter_ns
 from typing import TYPE_CHECKING
 
-from ganjeh_core.search.evidence import suggestion_positions
+from ganjeh_core.search.answer_types import question_type, screen_answer
+from ganjeh_core.search.evidence import screen_positions, suggestion_positions
 from ganjeh_core.search.identifiers import is_lookup
 from ganjeh_core.search.memory import MemoryIndex
 from ganjeh_core.search.scoring import ChunkHit, collapse_to_items, rrf_fuse, within_margin
@@ -42,6 +43,7 @@ class Result:
     evidence: list[str] | None = None  # Ordered subset, [] for suggestions only.
     quantity: list[str] | None = None
     suggestions: list[str] | None = None  # [] suppresses the button, not the first reply.
+    answer: dict[str, list[str]] | None = None
 
     @property
     def before_topic(self) -> list[str]:
@@ -60,7 +62,7 @@ class Result:
         return self.before_evidence if self.evidence is None else self.evidence
 
     @property
-    def first_reply(self) -> list[str]:
+    def before_type(self) -> list[str]:
         return self.before_quantity if self.quantity is None else self.quantity
 
     @property
@@ -68,11 +70,27 @@ class Result:
         return self.quantity or self.evidence or self.wording or self.hybrid
 
     @property
-    def expanded(self) -> list[str]:
+    def before_type_expanded(self) -> list[str]:
         return self.before_suggestions if self.suggestions is None else self.suggestions
 
     @property
+    def first_reply(self) -> list[str]:
+        return self.before_type if self.answer is None else self.answer["direct"]
+
+    @property
+    def expanded(self) -> list[str]:
+        if self.answer is None:
+            return self.before_type_expanded
+        return self.answer["direct"] or self.answer["nearby"]
+
+    @property
     def partial(self) -> bool:
+        if self.answer is not None:
+            return bool(self.answer["nearby"])
+        return self.before_type_partial
+
+    @property
+    def before_type_partial(self) -> bool:
         if self.suggestions == []:
             return False
         if self.quantity is not None:
@@ -168,7 +186,7 @@ def evidence_changes(rows: list[Result], *, quantity: bool = False) -> dict[str,
         expanded = row.wording or row.hybrid
         decision = row.evidence
         if quantity:
-            before, after = row.before_quantity, row.first_reply
+            before, after = row.before_quantity, row.before_type
             expanded = row.evidence or expanded
             decision = row.quantity
         targets = set(row.expected)
@@ -195,9 +213,9 @@ def suggestion_changes(rows: list[Result]) -> dict[str, int]:
     buttons = remaining = absent = still_absent = 0
     found = lost = entries = kept = absent_entries = absent_kept = 0
     for row in rows:
-        before, after = row.before_suggestions, row.expanded
-        if row.first_reply:
-            if row.suggestions is not None or after != row.first_reply:
+        before, after = row.before_suggestions, row.before_type_expanded
+        if row.before_type:
+            if row.suggestions is not None or after != row.before_type:
                 raise ValueError("A suggestion decision changed a direct reply")
             continue
         if after != [key for key in before if key in after]:
@@ -229,6 +247,81 @@ def suggestion_changes(rows: list[Result]) -> dict[str, int]:
         "targets_after": found - lost,
         "lost_targets": lost,
     }
+
+
+def answer_changes(rows: list[Result]) -> dict[str, int]:
+    lost = first = expanded = gained = prevented = introduced = 0
+    promoted = buttons = changed = 0
+    for row in rows:
+        before, after = row.before_type, row.first_reply
+        prior, visible = row.before_type_expanded, row.expanded
+        if row.answer is not None:
+            if after and row.answer["nearby"]:
+                raise ValueError("Cannot both cite and defer a passage")
+            if not before and not (row.before_type_partial and len(prior) == 1 and after):
+                raise ValueError("Only a single partial match can become direct")
+            if visible != [key for key in prior if key in visible]:
+                raise ValueError(
+                    "Answer screening changed candidate order or restored a hidden note"
+                )
+        targets = set(row.expected)
+        changed += before != after
+        buttons += not before and bool(prior)
+        promoted += not before and bool(after)
+        lost += len(targets.intersection(before).difference(after))
+        first += bool(targets.intersection(before[:1]).difference(after[:1]))
+        expanded += len(targets.intersection(prior).difference(visible))
+        gained += len(targets.intersection(after).difference(before))
+        if not targets:
+            prevented += bool(before) and not after
+            introduced += not before and bool(after)
+    return {
+        "changed": changed,
+        "buttons_before": buttons,
+        "promoted": promoted,
+        "lost_targets": lost,
+        "lost_at_1": first,
+        "lost_expanded": expanded,
+        "gained_targets": gained,
+        "prevented_false": prevented,
+        "new_false": introduced,
+    }
+
+
+def judged_answer_types(hashes: dict[str, str]) -> dict:
+    """Hold the two passages and their order fixed while the requested fact changes."""
+    relative = "pilot/answer-types.jsonl"
+    raw = (HERE / relative).read_bytes()
+    hashes[relative] = hashlib.sha256(raw).hexdigest()
+    pairs = recognized = 0
+    counts = {key: {"target": 0, "target_only": 0, "false_reply": 0} for key in ("before", "after")}
+    for line in raw.splitlines():
+        case = json.loads(line)
+        passages = case["passages"]
+        target = case["target"]
+        pairs += 1
+        for side in ("present", "absent"):
+            question = case[side]["question"]
+            request = question_type(question)
+            recognized += request is not None and request.kind == case[side]["kind"]
+            details, screened = screen_positions(question, passages)
+            all_ids = list(range(len(passages)))
+            direct = all_ids if screened is None else screened
+            candidates = direct or details or all_ids
+            if not direct:
+                kept = suggestion_positions(
+                    question, [passages[i] for i in candidates], partial=True
+                )
+                candidates = [candidates[i] for i in kept]
+            choice = screen_answer(question, [passages[i] for i in candidates], deferred=not direct)
+            after = direct if choice is None else [candidates[i] for i in choice[0]]
+            for key, ids in (("before", direct), ("after", after)):
+                if side == "present":
+                    counts[key]["target"] += target in ids
+                    counts[key]["target_only"] += ids == [target]
+                else:
+                    counts[key]["false_reply"] += bool(ids)
+    return {"pairs": pairs, "recognized": recognized, **counts}
 
 
 def judged_suggestions(hashes: dict[str, str]) -> dict:
@@ -358,7 +451,7 @@ def replay(
         lookup = is_lookup(prompt)
         topic_supported = None
         deferred = None
-        wording = evidence = quantity = suggestions = None
+        wording = evidence = quantity = suggestions = answer = None
         if on_demand is None or lookup:
             raw = [] if lookup else vectors(prompt)
             hybrid = ranked(keyword, raw)
@@ -386,9 +479,15 @@ def replay(
                 evidence = [labels[hit.item_id] for hit in eligible.hits]
             if checked is not eligible:
                 quantity = [labels[hit.item_id] for hit in checked.hits]
-            final = pilot_search.refine_suggestions(prompt, passages, checked)
-            if final is not checked:
-                suggestions = [labels[hit.item_id] for hit in final.suggestions]
+            refined = pilot_search.refine_suggestions(prompt, passages, checked)
+            if refined is not checked:
+                suggestions = [labels[hit.item_id] for hit in refined.suggestions]
+            final = pilot_search.check_answer_type(prompt, keyword, passages, refined)
+            if final is not refined:
+                answer = {
+                    "direct": [labels[h.item_id] for h in final.hits],
+                    "nearby": [labels[h.item_id] for h in final.suggestions],
+                }
         times.append((perf_counter_ns() - start) / 1_000_000)
         if lookup:
             # Vector-only is a separate control, outside the timed hybrid lookup.
@@ -414,6 +513,7 @@ def replay(
             evidence=evidence,
             quantity=quantity,
             suggestions=suggestions,
+            answer=answer,
         )
         if on_demand is not None:
             # Score the previous policy outside the timer, without a second document pass.
@@ -433,11 +533,17 @@ def replay(
                 assert [labels[h.item_id] for h in page.hits] == result.before_wording
                 assert [labels[h.item_id] for h in reviewed.hits] == result.before_evidence
                 assert [labels[h.item_id] for h in eligible.hits] == result.before_quantity
-                assert [labels[h.item_id] for h in checked.hits] == result.first_reply
+                assert [labels[h.item_id] for h in checked.hits] == result.before_type
                 assert [
                     labels[h.item_id] for h in checked.hits or checked.suggestions
                 ] == result.before_suggestions
-                assert final.hits == checked.hits and not (final.hits and final.suggestions)
+                assert refined.hits == checked.hits and not (refined.hits and refined.suggestions)
+                assert [
+                    labels[h.item_id] for h in refined.hits or refined.suggestions
+                ] == result.before_type_expanded
+                assert (refined.topic_supported is False) == result.before_type_partial
+                assert not (final.hits and final.suggestions)
+                assert [labels[h.item_id] for h in final.hits] == result.first_reply
                 assert [
                     labels[h.item_id] for h in final.hits or final.suggestions
                 ] == result.expanded
@@ -480,6 +586,7 @@ def notebook_report(
     if on_demand:
         splits.extend(PAIRED)
         summary["judged_suggestions"] = judged_suggestions(hashes)
+        summary["judged_answer_types"] = judged_answer_types(hashes)
     for split in splits:
         docs, searches = load(split, hashes)
         index = MemoryIndex(
@@ -511,6 +618,9 @@ def notebook_report(
             summary[split]["evidence_changes"] = evidence_changes(rows)
             summary[split]["before_quantity"] = metrics(rows, "before_quantity")
             summary[split]["quantity_changes"] = evidence_changes(rows, quantity=True)
+            summary[split]["before_type"] = metrics(rows, "before_type")
+            summary[split]["before_type_expanded"] = metrics(rows, "before_type_expanded")
+            summary[split]["answer_changes"] = answer_changes(rows)
             summary[split]["first_reply"] = metrics(rows, "first_reply")
             summary[split]["before_suggestions"] = metrics(rows, "before_suggestions")
             summary[split]["suggestion_changes"] = suggestion_changes(rows)

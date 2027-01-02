@@ -150,9 +150,11 @@ jobs:
           import json
           from pathlib import Path
           from eval.compare_notebooks import PAIRED, Result, choose_floor
+          from eval.replay_evidence import verify
           from ganjeh_worker.pilot_search import DOCUMENT_BATCH, VNNI_FLAGS
 
           report = json.loads(Path("report.json").read_text())
+          verify(Path("report.json"))
           assert report["batch_size"] == DOCUMENT_BATCH
           assert report["x64_quant_precision"] == (not VNNI_FLAGS.issubset(report["cpu_flags"]))
           for name in ("dev", "test", "pilot", *PAIRED):
@@ -161,11 +163,15 @@ jobs:
               assert 0 <= probe["changed"] <= probe["passages"]
               changed = report[name]["suggestion_changes"]
               assert not changed["lost_targets"], (name, changed)
-              assert changed["buttons_after"] == report[name]["suggestion_buttons"]
-              for stage in ("evidence_changes", "quantity_changes"):
+              assert changed["buttons_after"] == report[name]["answer_changes"]["buttons_before"]
+              for stage in ("evidence_changes", "quantity_changes", "answer_changes"):
                   changes = report[name][stage]
                   for key in ("lost_targets", "lost_at_1", "lost_expanded", "new_false"):
                       assert not changes[key], (name, stage, key, changes[key])
+          pairs = report["judged_answer_types"]
+          assert pairs["after"]["target"] == pairs["pairs"]
+          assert pairs["after"]["target_only"] > pairs["before"]["target_only"]
+          assert pairs["after"]["false_reply"] < pairs["before"]["false_reply"]
           judged = report["judged_suggestions"]
           for label in ("answer", "context"):
               assert judged["after"][label] == judged["before"][label]

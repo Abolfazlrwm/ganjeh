@@ -55,9 +55,12 @@ def validate(report: dict, raw: bytes) -> Recording:
         raise ValueError("Expected every pilot notebook")
     hashes: dict[str, str] = {}
     groups = {}
-    if "before_suggestions" in report["screening"]:
-        fixed = "pilot/suggestions.jsonl"
-        hashes[fixed] = hashlib.sha256((HERE / fixed).read_bytes()).hexdigest()
+    for marker, fixed in (
+        ("before_suggestions", "pilot/suggestions.jsonl"),
+        ("before_type", "pilot/answer-types.jsonl"),
+    ):
+        if marker in report["screening"]:
+            hashes[fixed] = hashlib.sha256((HERE / fixed).read_bytes()).hexdigest()
     for split in splits:
         docs, cases = load(split, hashes)
         section = report[split]
@@ -82,6 +85,8 @@ def validate(report: dict, raw: bytes) -> Recording:
                 row.hybrid,
                 row.first_reply,
                 row.before_suggestions,
+                row.before_type,
+                row.before_type_expanded,
                 row.expanded,
             ):
                 if len(ids) > 5 or len(ids) != len(set(ids)) or not set(ids) <= docs.keys():

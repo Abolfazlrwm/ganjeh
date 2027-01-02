@@ -201,6 +201,8 @@ def main() -> None:
                 "before_evidence": "Same ranked hits after wording, before checking the requested detail.",
                 "before_quantity": "Same first reply before binding measurements to their subjects.",
                 "before_suggestions": "If all previous buttons were opened on the same candidates.",
+                "before_type": "Direct sources before checking the requested kind of fact.",
+                "before_type_expanded": "Same candidates with the previous shortlists open.",
                 "expanded": "Results if every suggestion button is pressed, not observed clicks.",
             },
             "measurement": "Re-embed all passages per search. No storage or network latency.",

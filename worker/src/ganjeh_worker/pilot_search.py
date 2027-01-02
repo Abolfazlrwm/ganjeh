@@ -18,6 +18,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from ganjeh_core.db.models import Chunk
 from ganjeh_core.providers.embeddings import EmbeddingProvider, FastEmbedProvider
+from ganjeh_core.search.answer_types import screen_answer
 from ganjeh_core.search.confidence import Separation
 from ganjeh_core.search.evidence import screen_positions, suggestion_positions
 from ganjeh_core.search.finglish import respell_for_vectors, respelling_terms
@@ -297,6 +298,29 @@ def refine_suggestions(query: str, passages: list[Passage], page: SearchPage) ->
     return replace(page, suggestions=[page.suggestions[i] for i in kept])
 
 
+def check_answer_type(
+    query: str, keyword: list[ChunkHit], passages: list[Passage], page: SearchPage
+) -> SearchPage:
+    candidates = page.hits or page.suggestions
+    if not candidates or any(hit.exact for hit in keyword):
+        return page
+    # A weak vector ranking is not evidence of a missing detail.
+    if not page.hits and page.topic_supported is not False:
+        return page
+    by_chunk = {p.chunk_id: p.text for p in passages}
+    choice = screen_answer(
+        query, [by_chunk[h.chunk_id] for h in candidates], deferred=not page.hits
+    )
+    if choice is None:
+        return page
+    direct, nearby = choice
+    return SearchPage(
+        [candidates[i] for i in direct],
+        suggestions=[candidates[i] for i in nearby],
+        topic_supported=False if nearby else None,
+    )
+
+
 class PilotSearch(PgSearch):
     async def search_page(
         self,
@@ -315,7 +339,8 @@ class PilotSearch(PgSearch):
 
         def finish(page: SearchPage) -> SearchPage:
             checked = check_evidence(query, keyword, passages, page)
-            return refine_suggestions(query, passages, checked)
+            refined = refine_suggestions(query, passages, checked)
+            return check_answer_type(query, keyword, passages, refined)
 
         def retrieve(provider: EmbeddingProvider) -> SearchPage:
             _, _, page = search_with_wording(

@@ -7,6 +7,7 @@ import secrets
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from ganjeh_core.search.answer_types import question_type
 from ganjeh_core.search.identifiers import Identifier, identifier
 from ganjeh_core.store import UserContext
 from ganjeh_core.text import snippet
@@ -20,6 +21,18 @@ UNCERTAIN = (
 PARTIAL = (
     "یادداشت مشابهی هست، اما جواب دقیق پیدا نکردم. دقیق‌تر بپرس یا تا ۵ دقیقه پیشنهادها را ببین."
 )
+_DETAILS = {
+    "person": "نام فرد",
+    "time": "زمان دقیق",
+    "place": "محل دقیق",
+    "color": "رنگ",
+    "material": "جنس",
+    "price": "مبلغ",
+}
+MISSING = {
+    kind: f"{label} را در یادداشت‌های نزدیک پیدا نکردم. تا ۵ دقیقه می‌توانی آن‌ها را ببینی."
+    for kind, label in _DETAILS.items()
+}
 EXPIRED = "این پیشنهادها دیگر در دسترس نیستند. دوباره جست‌وجو کن."
 EMPTY = "چیزی پیدا نکردم. یک واژهٔ دیگر امتحان کن یا /recent را ببین."
 
@@ -81,7 +94,10 @@ async def search_reply(
         await w.redis.set(f"ganjeh:near:{user.id}:{nonce}", payload, ex=300)
     except RedisError:
         return "نتیجهٔ مطمئنی پیدا نکردم. کمی بعد دوباره جست‌وجو کن."
-    message = PARTIAL if page.topic_supported is False else UNCERTAIN
+    message = UNCERTAIN
+    if page.topic_supported is False:
+        question = question_type(query)
+        message = MISSING.get(question.kind, PARTIAL) if question and question.subject else PARTIAL
     await w.adapters[user.platform].send_text(
         user.chat_id, message, reply_to=reply_to, keyboard=[[(NEARBY, f"near:{nonce}")]]
     )
