@@ -582,3 +582,91 @@ def test_suggestions_keep_every_saved_target_on_both_cpu_recordings() -> None:
             f"{changes['absent_buttons_after']} | {changes['targets_after']}/{changes['targets_before']} |"
         )
         assert line in guide
+
+
+def test_answer_pairs_change_the_requested_fact_not_the_candidates() -> None:
+    from eval.compare_notebooks import HERE, judged_answer_types
+
+    raw = (HERE / "pilot/answer-types.jsonl").read_bytes()
+    pairs = [json.loads(line) for line in raw.splitlines()]
+    prompts = {pair[side]["question"] for pair in pairs for side in ("present", "absent")}
+    assert len(prompts) == 2 * len(pairs) == 72
+    assert Counter(pair["target"] for pair in pairs) == {0: 18, 1: 18}
+    for pair in pairs:
+        assert len(pair["passages"]) == len(set(pair["passages"])) == 2
+        assert pair["present"]["kind"] != pair["absent"]["kind"]
+    for side in ("present", "absent"):
+        kinds = ("person", "time", "place", "price", "material", "color")
+        assert Counter(pair[side]["kind"] for pair in pairs) == dict.fromkeys(kinds, 6)
+    hashes = {}
+    result = judged_answer_types(hashes)
+    assert hashes == {"pilot/answer-types.jsonl": hashlib.sha256(raw).hexdigest()}
+    assert result["recognized"] == len(prompts)
+    assert result["pairs"] == result["before"]["target"] == result["after"]["target_only"]
+    assert result["after"]["false_reply"] == 0
+    guide = (HERE / "README.md").read_text(encoding="utf-8")
+    for key, label in (
+        ("target", "Target shown"),
+        ("target_only", "Only the target shown"),
+        ("false_reply", "A note shown for the missing fact"),
+    ):
+        assert f"| {label} | {result['before'][key]} | {result['after'][key]} |" in guide
+
+
+def test_a_gain_cannot_mask_a_lost_target_or_change_earlier_decisions() -> None:
+    from eval.compare_notebooks import answer_changes
+
+    gain = Result("control", ["loan"], [], [], ["loan"], 0.9, deferred=True, topic_supported=False)
+    loss = Result("control", ["bag"], [], [], ["bag", "coat"], 0.8)
+    old = [gain, loss]
+    buttons = suggestion_changes(old)
+    previous = evidence_changes(old, quantity=True)
+    gain.answer = {"direct": ["loan"], "nearby": []}
+    loss.answer = {"direct": [], "nearby": ["coat"]}
+    assert gain.before_type_partial and not gain.partial
+    assert loss.partial and not loss.before_type_partial
+    assert buttons == suggestion_changes(old)
+    assert previous == evidence_changes(old, quantity=True)
+    changes = answer_changes(old)
+    assert changes["promoted"] == changes["gained_targets"] == 1
+    assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 1
+
+
+def test_answer_check_preserves_targets_on_both_recordings() -> None:
+    from eval.replay_evidence import FOLDER, replay_answers
+
+    guide = (FOLDER.parents[1] / "README.md").read_text(encoding="utf-8")
+    for filename, host in (("pilot-quantities.json", "Xeon"), ("pilot-evidence.json", "EPYC")):
+        report = replay_answers(FOLDER / filename)
+        changes = report["answer_changes"]
+        assert changes["prevented_false"] > 0 and changes["new_false"] == 0
+        assert changes["lost_targets"] == changes["lost_at_1"] == changes["lost_expanded"] == 0
+        for label, direct, expanded in (
+            ("before", "before_type", "before_type_expanded"),
+            ("after", "first_reply", "expanded"),
+        ):
+            first, opened = report[direct], report[expanded]
+            assert first["all_expected_shown"] == first["multiple"] == opened["all_expected_shown"]
+            single, absent = first["single"], first["absent"]
+            total = single["queries"]
+            shown = absent - first["empty_when_absent"]
+            any_note = absent - opened["empty_when_absent"]
+            line = (
+                f"| {host}, {label} | {report['queries']} | {single['hits_at_1']}/{total} | "
+                f"{single['hits_at_5']}/{total} | {opened['single']['hits_at_5']}/{total} | "
+                f"{shown}/{absent} | {any_note}/{absent} |"
+            )
+            assert line in guide
+        misses = report["missed_targets"]
+        single = report["expanded"]["single"]
+        assert (
+            misses["in_hybrid"] + misses["component_only"] + misses["outside_both"]
+            == single["queries"] - single["hits_at_5"]
+        )
+        if host == "Xeon":
+            assert misses == {
+                "in_hybrid": 0,
+                "component_only": 7,
+                "outside_both": 39,
+                "paraphrases": 43,
+            }

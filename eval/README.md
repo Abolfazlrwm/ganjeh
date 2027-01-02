@@ -717,6 +717,67 @@ query, `before_suggestions` reconstructs the previous expanded list. A missing
 `suggestions` field keeps it, `[]` removes the button and a nonempty array is
 an ordered subset. The `suggestion_changes` counts exclude direct replies.
 
+### Does the passage answer this kind of question?
+
+`جعبه ویولا را به بهار امانت دادم.` answers `جعبه سازم رو به کی قرض دادم؟`.
+It gives no colour. For `جعبه ویولا چه رنگیه؟` the note stays behind
+the button and is not a source for `/ask`.
+
+**Same ranked passages, different evidence check.** Both recordings use
+synthetic, single-author notebooks examined during development. The eight
+[Xeon](results/notebooks/pilot-quantities.json) notebooks overlap with the
+seven [EPYC](results/notebooks/pilot-evidence.json) notebooks. Compare rows
+within a recording, not across machines. Both sides replay the measurement
+and shortlist rules. This does not run E5 again or contact either messenger.
+
+The first three ratios count single-target queries. The last two count
+queries with no target. “Open” means opening every available button, not
+observed clicks. A related note can be useful without answering the question.
+
+| Recording | Queries | First | Top five | Top five, open | Note when absent | Note when absent, open |
+|---|---:|---:|---:|---:|---:|---:|
+| Xeon, before | 778 | 450/564 | 503/564 | 518/564 | 34/210 | 55/210 |
+| Xeon, after | 778 | 452/564 | 504/564 | 518/564 | 18/210 | 40/210 |
+| EPYC, before | 688 | 390/504 | 441/504 | 457/504 | 33/180 | 52/180 |
+| EPYC, after | 688 | 392/504 | 442/504 | 457/504 | 17/180 | 37/180 |
+
+Neither replay lost an existing target at rank one, in the first five or
+after opening suggestions. All four multi-target queries retained all their
+sources. No previously empty no-target reply acquired a direct source.
+`answer_changes` checks each query and target ID, not just the net count.
+
+On Xeon, all 46 single-target misses after opening suggestions were already
+outside the first five fused candidates. For 7 of them the correct note was
+in a recorded keyword or vector list. For the other 39 it was in neither.
+The saved vector list already applies the pilot margin.
+Of those 46 misses, 43 were paraphrases. These rankings cannot tell us how
+many a larger candidate pool would recover.
+
+**Fixed passages, different questions.** The [pairs](pilot/answer-types.jsonl)
+were [committed before the rule](https://github.com/Abolfazlrwm/ganjeh/commit/398dc4dcdf2ea70af827d3daae547c2147facb3a)
+and used to refine it. Each pair asks about a fact present in one of two
+passages and a different fact absent from both. The passage order stays
+fixed. These synthetic, single-author examples test the decision, not
+retrieval or generalization. Each row below has 36 opportunities.
+
+| Direct reply | Before | After |
+|---|---:|---:|
+| Target shown | 36 | 36 |
+| Only the target shown | 8 | 36 |
+| A note shown for the missing fact | 27 | 0 |
+
+Run from the repository root without a model or network access:
+
+```sh
+PYTHONPATH=core/src python -m eval.replay_evidence --answer-types
+PYTHONPATH=core/src python -m eval.replay_evidence --answer-types eval/results/notebooks/pilot-evidence.json
+```
+
+In a new pilot recording, `before_type` and `before_type_expanded` are the
+previous first and open lists. A missing `answer` leaves them unchanged.
+Otherwise `answer.direct` or `answer.nearby` is an ordered subset of the
+previous open list. Two empty lists mean no note and no button.
+
 ## Next independent set
 
 Ask several people to invent notes, then write how they would find each note

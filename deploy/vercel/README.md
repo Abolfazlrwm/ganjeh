@@ -90,6 +90,18 @@ for a different book should not. If nothing survives, the bot offers no
 button and stores no list. Close vector scores alone do not force a literal
 word match on a free-form question.
 
+The last [answer check](../../eval/README.md#does-the-passage-answer-this-kind-of-question)
+distinguishes a person, time, place, price, colour or material. For example,
+`کی قرض دادم؟` asks when, but `به کی قرض دادم؟` asks who received the loan.
+Only a single partial match with the full subject and an explicit transfer
+in the requested direction can move from a button to a direct source. A weak
+vector lead cannot. A missing fact can leave a more specific hint instead.
+
+These are Persian wording rules, not a fact extractor. They can miss an
+unlisted colour, an implicit subject or a distant pronoun. They run on the
+passages already read for an eligible search, including a busy-model fallback,
+without another model call. They never override a verified code.
+
 `نمایش پیشنهادهای نزدیک` opens the remaining list once within five minutes.
 The bot reads the referenced passages again without a second embedding call.
 A deleted or replaced passage disappears from the list. An unmatched bare

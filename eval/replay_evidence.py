@@ -174,6 +174,28 @@ def replay_buttons(path: Path) -> dict:
     return button_totals(current)
 
 
+def missed_targets(rows: list[Result]) -> dict[str, int]:
+    """Locate single-target misses after opening every remaining suggestion button."""
+    hybrid = component = neither = paraphrases = 0
+    for row in rows:
+        if len(row.expected) != 1 or row.expected[0] in row.expanded:
+            continue
+        target = row.expected[0]
+        paraphrases += row.variant == "paraphrase"
+        if target in row.hybrid:
+            hybrid += 1
+        elif target in row.keyword or target in row.vector:
+            component += 1
+        else:
+            neither += 1
+    return {
+        "in_hybrid": hybrid,
+        "component_only": component,
+        "outside_both": neither,
+        "paraphrases": paraphrases,
+    }
+
+
 def replay_answers(path: Path) -> dict:
     rows = [
         row
@@ -185,6 +207,7 @@ def replay_answers(path: Path) -> dict:
         "queries": len(rows),
         **{mode: metrics(rows, mode) for mode in modes},
         "answer_changes": answer_changes(rows),
+        "missed_targets": missed_targets(rows),
         "judged_answer_types": judged_answer_types({}),
     }
 
